@@ -196,7 +196,9 @@ T.move = function (S, id, dest, mode) {
   return r;
 };
 
+const origAF = T.autoForced; let INFORCED = 0; T.autoForced = function (S) { INFORCED++; try { return origAF.apply(T, arguments); } finally { INFORCED--; } };
 T.attack = function (S, atk, defHexes, air, manual, cap, bomb) {
+  if (INFORCED) cov('ATT.forced');
   CUR.step++; CUR.turn = S.turn;
   const pre = cloneS(S); const OCC = occ(pre); const sd = pre.side;
   const supplied = id => myCombatSupplied(pre, id, OCC);
@@ -333,7 +335,7 @@ function myCombatSupplied(S, id, OCC) {
 
 // ---------- flujo de unidades: refuerzos (20), reemplazos (21, 22), paracaidistas (18), partisanos (19)
 const FLOW = { on: {}, seen: {}, died: {}, surr: {}, rep: {}, init: false };
-function flowReset() { FLOW.ret45 = 0; FLOW.maxW = {}; FLOW.arkMax = 1; FLOW.on = {}; FLOW.seen = {}; FLOW.died = {}; FLOW.surr = {}; FLOW.rep = {}; FLOW.arrT = {}; FLOW.init = false; }
+function flowReset() { FLOW.ret45 = 0; FLOW.maxW = {}; FLOW.arkMax = 1; FLOW.on = {}; FLOW.seen = {}; FLOW.died = {}; FLOW.surr = {}; FLOW.rep = {}; FLOW.arrT = {}; FLOW.vpx = 0; FLOW.init = false; }
 let MAIN = null;
 function entryChk(S, id, u, q, plain) {
         if (plain && !(S.opts && S.opts.scen && S.opts.scen !== 'full' && S.turn <= ({ estalla: 1, barb: 1, fb: 7, zit: 13, bag: 19 }[S.opts.scen] || 1)) && !S.log.slice(-8).some(l => l.m && l.m.indexOf('Refuerzo en el norte (regla 20.6): ' + U(id).name) === 0 || (FLOW.replSeen && FLOW.replSeen[id])) && !S.log.slice(-8).some(l => l.m && (l.m.indexOf(U(id).name + ' se lanza') === 0 || l.m.indexOf(U(id).name + ' sustituye a') === 0))) { cov('REINF.entry'); const h = q.h, sd = u.side, pl = u.place, nme = U(id).name, en = sd === 'A' ? 2 : 1;
@@ -435,6 +437,7 @@ function watchFlow(S, ctl) {
       } else cov('FLOW.other'); }
     if (process.env.DBGR && id === 'A086' && (now !== was || q.st !== globalThis.__lst)) { console.log('HG', S.turn, S.imp, S.side, was, now, q.st, S.log.slice(-2).map(e => e.m).join(' / ')); globalThis.__lst = q.st; }
     if (q.st === 'arr' && FLOW.died[id] && !(FLOW.arrT || (FLOW.arrT = {}))[id]) FLOW.arrT[id] = S.turn; else if (q.st !== 'arr' && FLOW.arrT) delete FLOW.arrT[id];
+    if (!now && was && S.opts && S.opts.scen === 'estalla') { const dv = (id === 'S000' || id === 'S001') ? 1 : (U(id).side === 'A' && (U(id).kind === 'hq' || U(id).kind === 'leader')) ? -1 : 0; if (dv) { FLOW.vpx = (FLOW.vpx || 0) + dv; cov('VIC.vpx'); } } // 27.2.1: +1 Stavka, +1 Stalin; −1 por cada CG y −1 Hitler
     if (!now && was) { if (q.st === 'surr') FLOW.surr[id] = 1; if (q.st === 'pool' || q.st === 'surr') FLOW.died[id] = 1; }
     FLOW.on[id] = now; if (now) { FLOW.lastH = FLOW.lastH || {}; FLOW.lastH[id] = q.h; } }
   // 19.3 partisanos: tras el movimiento del Eje, ninguno en ZC del Eje ni a ≤5 hexágonos de las SS
@@ -517,7 +520,7 @@ function checkVictory(S, turn, plain) {
     const LN = { estalla: ['fb', -1, 5], barb: ['fb', 4, 10], fb: ['fb', 4, 14], zit: ['zit', -6, 18] }[scen];
     if (LN && turn === LN[2] && !expect && S.side !== undefined) { const west = new Set(DATA.scen[LN[0]].west.map(l => LAB[l]).filter(x => x !== undefined)); let net = 0;
       for (let i = 0; i < H.length; i++) { const v = H[i].oil ? 2 : H[i].city === 2 ? 2 : H[i].city === 1 ? 1 : 0; if (!v) continue; if (!west.has(i) && c(i) === 1) net += v; if (west.has(i) && c(i) === 2) net -= v; }
-      net += (S.vpx || 0); const want = net >= LN[1] ? 'A' : 'S'; cov('VIC.PV');
+      const ex = scen === 'estalla' ? (FLOW.vpx || 0) : 0; if ((S.vpx || 0) !== ex) viol('VIC.PV', 'PV extra de ' + scen + ': el motor ' + (S.vpx || 0) + ' y el oráculo ' + ex + ' (27.2.1: Stavka/Stalin +1, CG/Hitler −1)'); net += ex; const want = net >= LN[1] ? 'A' : 'S'; cov('VIC.PV');
       if (S.over && S.over.w !== want && /puntuaci/.test(S.over.why || '')) viol('VIC.PV', scen + ': PV netos ' + net + ' (umbral ' + LN[1] + ') deben dar la victoria a ' + want + ' y el motor da ' + S.over.w);
       if (S.over) { const m = /puntuación final ([+-]?\d+) PV/.exec(S.over.why || ''); if (m && +m[1] !== net) viol('VIC.PV', scen + ': el motor puntúa ' + m[1] + ' PV y el oráculo ' + net + ' (27.1.2)'); }
       else viol('VIC.PV', scen + ': el escenario debe terminar en el turno ' + turn + ' por puntos (' + net + ' PV)'); } }
@@ -755,13 +758,13 @@ const LIMITS = [
   'DATOS-MAPA: el terreno de cada hexágono (t), los ríos (rivx), el ferrocarril (rail) y las ciudades salen de data.json y NO se han contrastado hexágono a hexágono con map.jpg; solo la geometría (vecindad) se recalcula desde x/y. Lados prohibidos (PROH) transcritos a mano, sin verificar visualmente.',
   'REGIÓN: «en Rusia» (17.3), fronteras de Hungría/Rumanía/Bulgaria/Finlandia (5.5, 24.x) se toman de data.json/motor (T.isAxisSide, D.ctry, T.finSet): no se recalculan.',
   'BULGARIA: S.bgOpen (20.7, llegada de la guarnición búlgara a Bucarest) es estado del motor; no se verifica su activación.',
-  'COMBATE FORZADO: los ataques que resuelve T.autoForced (16.3) dentro de endCombat no pasan por el gancho de ataque: sus efectos no se auditan.',
+  'COMBATE FORZADO: los ataques de T.autoForced (16.3/12.3) SÍ pasan por el gancho de ataque (ATT.forced, auditados factores/resultado/retirada); NO se audita la decisión del motor entre rendir o atacar con otras unidades al agruparlas, solo que el ataque resultante sea legal.',
   'EFECTOS DE COMBATE: se verifican bajas por resultado (AE/A1/AR/C/EX/D1/DR/DE/DS), distancia de retirada ≤2, no ZC, no agua, bosque (14.2) y apilamiento; NO se verifica qué unidad concreta elige el defensor/atacante para las bajas (13.x «a elección») ni la retirada «hacia adelante».',
   'ARTILLERÍA (26.5) y opciones/variantes (cap. 26–28): ninguna auditada (se corre sin opciones). Las comprobaciones de movimiento/ferrocarril se desactivan si hay S.opts.o.',
   'TRANSPORTE MARÍTIMO: auditados dado/límite/puertos/zonas/invasiones (10.1–10.7); NO la corrección de las rutas puerto→puerto concretas ni la regla 13.8 (combate tras invasión) ni el estrecho de Kerch al atacar.',
   'REFUERZOS/REEMPLAZOS/MOTORIZACIÓN: auditados turno/impulso de llegada (20), hexágono de entrada: ciudad o margen oriental/occidental/meridional y Laponia (20.2–20.6), reemplazos del Eje (21.1–21.6: cantidades exactas con reserva completa, turnos, impulso, aliados, Italia 21.5) y soviéticos (22.1–22.8), motorización (23.1/23.2), guarniciones búlgara y de Varsovia (20.7/20.8) y abandono del frente (20.9). NO auditados (apilamiento SÍ auditado al llegar): la posición de llegada de refuerzos que se mueven por ferrocarril en el mismo impulso (se ve solo la final), restricción del 2.º impulso en ZC (20.3), RUFM (20.1) y embolsamientos fuera del mapa (20.10). La elección del cuerpo sustituido en la motorización (23.1) y del hexágono de Laponia (20.6) ya es del jugador humano (S.MOTCH, S.NORTHCH); la de los Panzerkorps/cuerpos que abandonan el frente (20.9) la sigue haciendo el motor: pendiente de implementar como decisión del jugador.',
   'PARACAIDISTAS Y PARTISANOS: auditados lanzamiento (18.1, 18.3) y colocación/retirada de partisanos (19.1, 19.3); NO 19.2 (ZC de partisanos en ferrocarril/retirada) ni 19.4.',
-  'VICTORIA: Berlín/Moscú+Stalin/desenlace repentino/duración de escenarios auditados; NO la puntuación por PV con línea inicial (27.x «Fall Blau», «Zitadelle»), ni 25.1.1(3)/25.1.2(2) (factores salidos por un margen, 20.10).',
+  'VICTORIA: Berlín/Moscú+Stalin/desenlace repentino/duración de escenarios y puntuación PV 27.1.2 (VIC.PV) y 25.1.1(3)/25.1.2(2) vía deuda 20.10.2 (S.EXIT, S.DEBT) auditados; PV extra de «Estalla la tormenta» (Stavka/Stalin/CG/Hitler) recalculados por eliminaciones observadas; NO la línea inicial (conjunto west de data.json, no recalculado de la hoja de escenario).',
   'INTERPRETACIÓN: en 25.2 «cualquier jugador» se lee simétricamente (el soviético también gana por desenlace repentino si controla todos los objetivos del año).',
   'ALEATORIEDAD: el dado y la tabla meteorológica se verifican por consistencia (posible con alguna tirada), no por distribución.',
   'IA: solo se audita que las acciones sean legales; la calidad de decisión de la IA no es objeto de este oráculo.'
