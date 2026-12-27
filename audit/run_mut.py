@@ -36,6 +36,9 @@ MUTS={
  'M33_MOTAUTO':("if (manArr(S) && c.length > 1) { q.motWait = 1;","if (false && manArr(S) && c.length > 1) { q.motWait = 1;"),
  'M34_NORTHAUTO':("if (manArr(S) && c.length > 1) { q.st = 'arr'; q.north = 1;","if (false && manArr(S) && c.length > 1) { q.st = 'arr'; q.north = 1;"),
  'M35_LEAVEAUTO':("if (manArr(S) && pool.length > need) {","if (false && manArr(S) && pool.length > need) {"),
+ 'M36_EXITTURN':("|| !combatKind(u) || S.turn < 5) return false;\n    return T.enemyMargin","|| !combatKind(u) || S.turn < 4) return false;\n    return T.enemyMargin"),
+ 'M37_DEBTLOSS':("if (debtPool(S).reduce((a, i) => a + U(i).cf, 0) < S.pendDebt) {","if (false && debtPool(S).reduce((a, i) => a + U(i).cf, 0) < S.pendDebt) {"),
+ 'M38_DEBTAMT':("S.debt[other(S.side)] += u.cf;","S.debt[other(S.side)] += 1;"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }

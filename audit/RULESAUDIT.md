@@ -54,3 +54,5 @@ Ver el array `LIMITS` de `audit/oracle2.js` (L1–L12): datos del mapa (terreno,
 
 - Mejora real (20.9): el jugador humano elige qué Panzerkorps (SS primero, 20.9.2) y qué cuerpos (marzo/mayo 1945, 20.9.3) abandonan el frente mediante popup/selección (`S.pendLeave`, reutiliza el panel de 20.10.1); la IA sigue eligiendo sola. Prueba estática S.LEAVECH; mutación M35 detectada (35/35).
 - Falsos positivos corregidos en el oráculo (semilla 3939 full): REPL.axisTurn (un reemplazo elegido en MAY-JUN que espera en Varsovia, 20.1.1 retrasar, se compara con el turno en que se eligió) y VIC.missed (el control de objetivos 25.2.1 se mide al final del turno, antes del inicio del siguiente).
+
+- 20.10 (embolsamientos fuera del mapa) cubierto: S.EXIT (qué hexágonos son margen enemigo, desde 1942, deuda = cf de la unidad) y S.DEBT (pérdida inmediata si no se puede igualar, 20.10.2; deuda previa a colocar refuerzos). Mutaciones M36–M38 detectadas (38/38). El margen es el último hexágono de cada fila del mapa (incluidos los de mar) y solo sale por tierra.
