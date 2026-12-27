@@ -67,3 +67,4 @@ Ver el array `LIMITS` de `audit/oracle2.js` (L1–L12): datos del mapa (terreno,
 
 ## L1 datos de mapa (map_check.py)
 - Mar/lago: 4 lagos (D5, G14, H4, M5) y 17 hexágonos bálticos bajo paneles eran tierra → agua. Ríos: 18 `rv` falsos quitados, E0/W0 `rv`=1, 49 pares `rivx` sin río quitados, 2 de borde añadidos (E1–E0, V1–W0). `python3 audit/map_check.py` sale 0. Regresión de 6 escenarios sin violaciones; mutaciones 46/46. Pendiente: bosque/montaña/pantano, ferrocarril y PROH contra imagen.
+- Terreno por color de map.jpg: S20/S21 bosque→pantano (Pripet); K33,P30,P33,X28,X33,Y29,Y33 llano→montaña (Cárpatos). Regresión full/barb/zit/estalla sin violaciones. sw trc-v83.
