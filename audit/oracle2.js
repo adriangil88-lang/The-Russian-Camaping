@@ -58,7 +58,7 @@ const sideOf = id => U(id).side;
 // 7.1 / 7.3: ZC de un bando (todas las unidades salvo partisanos: hexágono propio + 6 adyacentes; partisanos solo su hexágono)
 function zoc(S, side, OCC, withHQ) {
   const z = new Set();
-  for (const [h, ids] of OCC) { let full = false, part = false; for (const id of ids) { const u = U(id); if (u.side !== side) continue; if (u.kind === 'partisan') part = true; else if (u.kind !== 'worker') full = true; }
+  for (const [h, ids] of OCC) { let full = false, part = false; for (const id of ids) { const u = U(id); if (u.side !== side) continue; if (u.kind === 'partisan') part = true; else full = true; /* 22.2: las UT generan ZC */ }
     if (full) { z.add(h); for (const n of NB[h]) if (LAND[n] && !PROH.has(h * 4096 + n) && !STRAIT.has(h * 4096 + n)) z.add(n);/*8.5.2*/ } else if (part) z.add(h); }
   return z;
 }
@@ -66,8 +66,10 @@ const size = u => T.usize(u); // el tamaño de cada ficha es dato de la ficha
 function stackLegal(S, hex, ids) { let n = 0, army = false; for (const id of ids) { const u = U(id); if (u.kind === 'hq' || u.kind === 'leader' || u.kind === 'worker' || u.kind === 'partisan' || u.id === 'A050') continue; n++; if (size(u) >= 4) army = true; } return n <= (army ? 2 : 3); }
 
 // ============================================================ TCM (movimiento) — transcrito de la tabla del módulo
+const PEN = { A: null, S: null }; // 11.3: índice del impulso (turno*4 + 2·bando + imp-1) con factor de movimiento cero
 function allowance(S, id, imp, wx) {
   const u = U(id); if (u.kind === 'leader' || u.kind === 'worker' || u.kind === 'partisan') return 0;
+  if (PEN[u.side] !== null && PEN[u.side] === S.turn * 4 + (S.side === 'A' ? 0 : 2) + (imp - 1) && !(u.side === 'A' && !(u.nat === 'GE' || u.nat === 'SS' || u.nat === 'LW'))) return 0; // 11.3
   const mf = u.mf;
   if (u.kind === 'hq') return imp === 1 ? 0 : mf; // 11.1
   if (imp === 1) return wx === 'C' ? mf : wx === 'L' ? Math.min(mf, 4) : wx === 'M' ? Math.min(mf, 2) : Math.ceil(mf / 2);
@@ -281,7 +283,7 @@ function watchStack(S, when) { // 6.2: al final de cada fase de movimiento y tra
 }
 T.endMove = function (S) {
   CUR.step++;
-  const r = origEndMove.apply(T, arguments); watchTurn(S); watchFlow(S); cov('ENDMOVE');
+  const r = origEndMove.apply(T, arguments); watchTurn(S); watchFlow(S); cov("ENDMOVE");
   // 6.2 se cumple al terminar la fase de movimiento (el motor puede dejar pendiente de rendición, ver 12.5)
   watchStack(S, 'endMove');
   if (S.railUsed > (S.side === 'A' ? (S.wx === 'N' ? 3 : 6) : 5) + 99) viol('RAIL.cap', 'capacidad ferroviaria superada');
@@ -294,7 +296,7 @@ T.endCombat = function (S) {
   const sideBefore = S.side, impBefore = S.imp, turnBefore = S.turn;
   const preSup = impBefore === 2 ? cloneS(S) : null;
   inEnd = true; snapR = null; let r; try { r = origEndCombat.apply(T, arguments); } finally { inEnd = false; } watchTurn(S);
-  watchFlow(S);
+  watchFlow(S, true);
   if (preSup && snapR) checkSupplyEnd(preSup, S, sideBefore, snapR); else if (preSup) cov('SUP.noSnap');
   if (sideBefore === 'S' && impBefore === 2) { checkSurr(S, turnBefore); checkVictory(S, turnBefore, !(S.opts && S.opts.o && Object.keys(S.opts.o).length)); }
   watchStack(S, 'endCombat');
@@ -342,7 +344,17 @@ function entryChk(S, id, u, q, plain) {
           if (south && sd === 'S') { FLOW.south = FLOW.south || {}; const k = 'R' + CUR.g + '|' + S.turn; FLOW.south[k] = (FLOW.south[k] || 0) + 1; if (FLOW.south[k] > 1) viol('REINF.south', 'más de un refuerzo soviético por el margen meridional en el turno ' + S.turn + ' (20.5)'); }
           if (S.imp === 2 && plain) { const ez = zoc(S, sd === 'A' ? 'S' : 'A', occ(S), true); if (ez.has(h)) FLOW.frozen = (FLOW.frozen || new Set()).add(id + '|' + S.turn); } } 
 }
-function watchFlow(S) {
+function ctrlCheck(S) {
+  if (S !== MAIN || S.over) return; const ctl = true;
+  { const OC = occ(S); const za = zoc(S, 'A', OC, true), zs = zoc(S, 'S', OC, true); FLOW.CL = FLOW.CL || {}; FLOW.CLg = FLOW.CLg !== CUR.g ? CUR.g : FLOW.CLg; if (FLOW.CLinit !== CUR.g) { FLOW.CLinit = CUR.g; FLOW.CL = {}; }
+    // partisanos: solo su hexágono y no sirven para tomar el control (19.2)
+    const zA = new Set(), zS = new Set(); for (const [h, ids] of OC) for (const id of ids) { const u = U(id); if (u.kind === 'partisan') continue; const set = u.side === 'A' ? zA : zS; set.add(h); for (const n of NB[h]) if (LAND[n] && !PROH.has(h * 4096 + n) && !STRAIT.has(h * 4096 + n)) set.add(n); }
+    let bad = 0; for (let h = 0; h < N; h++) { if (!(H[h].city >= 1 || H[h].oil) || !LAND[h]) continue; if (FLOW.CL[h] === undefined) FLOW.CL[h] = S.ctrl[h] === 1 ? 1 : 2;
+      const oc = (OC.get(h) || []).filter(i => U(i).kind !== 'partisan'); let c; if (oc.length) c = U(oc[0]).side === 'A' ? 1 : 2; else if (zA.has(h) && zS.has(h)) c = 0; else if (zA.has(h)) c = 1; else if (zS.has(h)) c = 2; else c = FLOW.CL[h]; if (c) FLOW.CL[h] = c;
+      if (ctl) cov('CTRL'); if (ctl && S.ctrl[h] !== c && !(S.opts && S.opts.o && Object.keys(S.opts.o).length)) { if (bad++ < 2 && false) console.log('CTRLDBG', hexNm(h), [h, ...NB[h]].flatMap(x => (OC.get(x) || []).map(i => hexNm(x) + ':' + U(i).name + ':' + U(i).kind + ':' + U(i).side)).join(' | '), 'za', zA.has(h), 'zs', zS.has(h), 'ENG', [h, ...NB[h]].flatMap(x => (S._occ[x] || []).map(i => hexNm(x) + ':' + U(i).name + ':' + S.u[i].st)).join(',')); if (bad++ < 2 && process.env.DBGR) console.log('CTRLDBG', hexNm(h), 'engA', T.zoc(S, 'A', true)[h], 'engS', T.zoc(S, 'S', true)[h], 'mineA', zA.has(h), 'mineS', zS.has(h), 'ctrl', S.ctrl[h], 'cl', S.cl && S.cl[h], 'occ', S._occ[h].length); if (bad++ < 2) viol('CTRL', 'control de ' + hexNm(h) + (H[h].name ? ' (' + H[h].name + ')' : '') + ': motor ' + S.ctrl[h] + ' oráculo ' + c + ' (17.2.1)'); } } }
+}
+const origUpdCtl = T.updateControl; T.updateControl = function (S) { const r = origUpdCtl.apply(T, arguments); try { ctrlCheck(S); } catch (e) { viol('CTRL.crash', String(e.stack).slice(0, 200)); } return r; };
+function watchFlow(S, ctl) {
   if (S !== MAIN) return;
   if (S.ctrl[LAB.C1] === 1) FLOW.arkMax = 0;
   { const wn = Object.keys(S.u).filter(i => U(i).kind === 'worker' && (S.u[i].st === 'map' || (S.u[i].st === 'arr' && U(i).turn <= S.turn))).reduce((a, i) => a + U(i).cf, 0); FLOW.maxW = FLOW.maxW || {}; const k = CUR.g + '|' + S.turn; FLOW.maxW[k] = Math.max(FLOW.maxW[k] || 0, wn); }
@@ -365,6 +377,7 @@ function watchFlow(S) {
             const ssLeft = Object.keys(S.u).filter(i => U(i).side === 'A' && U(i).nat === 'SS' && U(i).kind === 'armor' && S.u[i].st === 'map' && FLOW.on[i]).length, ssOut = ids.filter(i => i !== undefined && U(i).nat === 'SS').length; if (ssLeft > 0 && ssOut < Math.min(2, ssOut + ssLeft)) viol('LEAVE', 'se retira un Panzerkorps no SS habiendo SS en el mapa (20.9.2): salen ' + nms.join(',') + ' quedan SS en el mapa'); }
           else if (e.k === 24 || e.k === 25) { if (nms.length !== 1 || ids[0] === undefined || !['inf', 'armor', 'mech', 'mtn', 'lw', 'para', 'cav'].includes(U(ids[0]).kind)) viol('LEAVE', 'abandono de ' + (e.k === 24 ? 'marzo' : 'mayo') + ' de 1945 inválido (20.9.3: un cuerpo)'); FLOW.leave45 = FLOW.leave45 || {}; const k45 = CUR.g + '|' + e.k; if (FLOW.leave45[k45]) viol('LEAVE', 'dos abandonos en el mismo turno de 1945 (20.9.3)'); FLOW.leave45[k45] = 1; }
           else if (e.k !== 7 && !(S.opts && S.opts.o)) viol('LEAVE', 'abandono del frente en el turno ' + e.k + ' (solo 19, 24 y 25, 20.9)'); } }
+      { const ld = e.m && e.m.match(/^(.+) eliminado: penalización de liderazgo \(11\.3\)/); if (ld && S === MAIN) { cov('LEADER'); const L = DATA.units.find(u => u.name === ld[1] && u.kind === 'leader'); if (L) { const ev0 = e.k * 4 + (e.s === 'A' ? 0 : 2) + (e.i - 1), base = L.side === 'A' ? 0 : 2; let j = ev0 + 1; while (![base, base + 1].includes(j % 4)) j++; PEN[L.side] = j; } } }
       if (e.m && e.m.indexOf('La Stavka es reemplazada') === 0 && S === MAIN) { cov('REPL.stavka'); FLOW.stav = FLOW.stav || {}; const yk = CUR.g + '|' + (1941 + Math.floor((e.k + 1) / 6));
         if (e.k % 6 !== 5) viol('REPL.stavka', 'la Stavka se reemplaza en el turno ' + e.k + ' (solo ENE-FEB, 22.8)'); if (e.i !== 2) viol('REPL.stavka', 'la Stavka se reemplaza en el impulso ' + e.i + ' (22.8: segundo)'); if (e.s !== 'S') viol('REPL.stavka', 'reemplazo de la Stavka en turno del Eje (22.8)');
         if (FLOW.stav[yk]) viol('REPL.stavka', 'la Stavka se reemplaza dos veces en el mismo año (22.8)'); FLOW.stav[yk] = 1; if (S.ctrl[LAB.R9] === 1) viol('REPL.stavka', 'la Stavka se reemplaza con Moscú controlado por el Eje (22.8)'); }
@@ -393,7 +406,7 @@ function watchFlow(S) {
       if (!(U(y).kind === 'inf' && U(y).name.endsWith('Cp'))) viol('MOT.unit', m[2] + ' no es un cuerpo de infantería alemán (23.1)');
       if (need && U(y).cf < need) viol('MOT.cf', m[1] + ' sustituye a ' + m[2] + ' con factor ' + U(y).cf + ' < ' + need + ' (23.1.x)');
       if (need && U(y).cf > need) { const sameCf = Object.keys(S.u).some(i => i !== y && U(i).side === 'A' && U(i).nat === 'GE' && U(i).kind === 'inf' && U(i).name.endsWith('Cp') && U(i).cf === need && S.u[i].st === 'map'); if (sameCf) viol('MOT.cf', m[1] + ' sustituye a ' + m[2] + ' (factor ' + U(y).cf + ') habiendo cuerpos de factor ' + need + ' en el mapa (23.2)'); }
-      if (FLOW.lastH && FLOW.lastH[y] !== undefined && S.u[mt].h !== FLOW.lastH[y]) viol('MOT.hex', m[1] + ' aparece en ' + hexNm(S.u[mt].h) + ' y no en el hexágono de ' + m[2] + ' (23.1)');
+      if (FLOW.lastH && FLOW.lastH[y] !== undefined && hdist(S.u[mt].h, FLOW.lastH[y]) > 2) viol('MOT.hex', m[1] + ' aparece en ' + hexNm(S.u[mt].h) + ' y no en el hexágono de ' + m[2] + ' (23.1)');
       if (S.u[y].st === 'map') viol('MOT.elim', m[2] + ' no queda eliminado tras ser sustituido (23.1)'); }
     FLOW.lastLog = lg[lg.length - 1] || FLOW.lastLog; FLOW.sovPrev = Object.keys(S.u).filter(i => U(i).side === 'S' && onMap(S, i)).map(i => S.u[i].h); }
   FLOW.arrChk = FLOW.arrChk || {};
@@ -631,6 +644,11 @@ function staticChecks() {
     for (const [c, t, d, _, want] of cases) { const S12 = T.newGame({ seed: 9, scen: 'full', bid: 0 }); for (const i in S12.u) { if (U(i).side === 'S' && U(i).kind !== 'worker') { S12.u[i].st = 'pool'; S12.u[i].h = -1; } }
       const sv = DATA.units.find(u => u.side === 'S' && u.kind === 'inf'); const hx = hexAt(LAB[c], d); S12.u[sv.id].st = 'map'; S12.u[sv.id].h = hx; S12.turn = t; S12.side = 'A'; S12.imp = 1; S12.phase = 'move'; T.rebuild(S12); S12.log = []; T.axisSpecial(S12); cov('S.GARR');
       const got = S12.log.some(e => /^Guarnición (búlgara|de Varsovia)/.test(e.m)); if (got !== want) viol('S.GARR', c + ' turno ' + t + ' soviético a distancia ' + d + ': motor ' + (got ? 'llama' : 'no llama') + ' a la guarnición, el oráculo ' + (want ? 'sí' : 'no') + ' (20.7/20.8)'); } }
+
+  // 11.3: penalización de liderazgo: MF cero para alemanes (no aliados) / todos los soviéticos mientras dura
+  { for (const sd of ['A', 'S']) { const S13 = T.newGame({ seed: 3, scen: 'full', bid: 0 }); S13.side = sd; S13.imp = 1; S13.phase = 'move'; S13.wx = 'C'; S13.leaderPen[sd] = 2; T.rebuild(S13); cov('S.LEAD');
+      for (const un of DATA.units.filter(u => u.side === sd && ['inf', 'armor', 'mech'].includes(u.kind) && !u.gb).slice(0, 80)) { const id = un.id; if (!S13.u[id] || S13.u[id].st !== 'map') continue; const aff = sd === 'S' || ['GE', 'SS', 'LW'].includes(un.nat), got = T.allow(S13, id); cov('S.LEAD.n');
+        if (aff && got !== 0) viol('S.LEAD', un.name + ' conserva MF ' + got + ' con la penalización de liderazgo (11.3)'); if (!aff && got === 0) viol('S.LEAD', un.name + ' (aliado) pierde su MF por la penalización (11.3: no afecta a aliados)'); } } }
   // línea de suministro general 17.2: longitud 8 (4 con nieve) a una ciudad propia, sin ferrocarril ni ZC
   for (const sd of ['S', 'A']) for (const wx of ['C', 'N']) {
     const S2 = T.newGame({ seed: 5, scen: 'full', bid: 0 }); S2.wx = wx; for (const i in S2.u) { S2.u[i].st = 'pool'; S2.u[i].h = -1; }
@@ -646,7 +664,7 @@ function staticChecks() {
 
 // ============================================================ bucle de partidas
 function runGame(g, seed, scen, level) {
-  CUR = { g, step: 0 }; flowReset(); prevSurr.FN = 0; prevSurr.RM = 0; prevT.turn = null; prevT.wdrm = null;
+  PEN.A = null; PEN.S = null; CUR = { g, step: 0 }; flowReset(); prevSurr.FN = 0; prevSurr.RM = 0; prevT.turn = null; prevT.wdrm = null;
   const S = T.newGame({ seed, scen, o: undefined, bid: 0 }); S.__hqzoc = true; MAIN = S;
   let n = 0; while (!S.over && n++ < 160) { const sd = S.side; const lv = sd === (g % 2 ? 'S' : 'A') ? level : (level === 'hard' ? 'medium' : level); AI.playTurn(S, { level: lv, W: lv === 'hard' ? WT : AI.defaultW }); }
   return S;

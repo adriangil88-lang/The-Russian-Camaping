@@ -27,6 +27,10 @@ MUTS={
  'M24_REPLCITY':("S._occ[i].some(x => U(x).kind === 'worker') && !rb.cities[i]);","S._occ[i].some(x => U(x).kind === 'worker'));"),
  'M25_GARRBG':("near('BB31', 5)) call(['A088', 'A089'], 'Guarnición búlgara llega","near('BB31', 6)) call(['A088', 'A089'], 'Guarnición búlgara llega"),
  'M26_GARRWAR':("near('L26', 2)) call(T.opt","near('L26', 3)) call(T.opt"),
+ 'M27_LEADPEN':("(u.side === 'A' ? (u.nat === 'GE' || u.nat === 'SS' || u.nat === 'LW') : true)) return 0;","true) return 0;"),
+ 'M28_WORKZOC':("const noZoc = u => false;","const noZoc = u => u.kind === 'worker';"),
+ 'M29_CTRLBOTH':("else if (za[h] && zs[h]) c = 0;","else if (za[h] && zs[h]) c = S.cl[h];"),
+ 'M30_CTRLZOC':("else if (za[h]) c = 1;\n      else if (zs[h]) c = 2;","else if (za[h]) c = 1;\n      else if (zs[h]) c = S.cl[h];"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }

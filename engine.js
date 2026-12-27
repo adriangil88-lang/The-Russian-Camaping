@@ -91,7 +91,7 @@
   const other = s => s === 'A' ? 'S' : 'A';
   T.other = other;
   const exempt = u => u.kind === 'hq' || u.kind === 'leader' || u.kind === 'worker' || u.kind === 'partisan' || u.cond === 'ak' || u.id === 'A050'; // 6.3: la 2-7 de Reserva SS no cuenta para el apilamiento
-  const noZoc = u => u.kind === 'worker'; // 7.1 "cada unidad crea una ZC" + nota de diseño 5.ª ed. ("los líderes vuelven a crear ZC"): CG y líderes SÍ ejercen ZC
+  const noZoc = u => false; // 22.2: las UT generan ZC ("se consideran unidades de combate a efectos de generar una ZC"); 7.1 "cada unidad crea una ZC" + nota de diseño 5.ª ed. ("los líderes vuelven a crear ZC"): CG y líderes SÍ ejercen ZC
   const usize = u => u.size || (/Ej/.test(u.name) && !/Gd$/.test('') ? 4 : 3);
   let NOPURGE = false;
   T.usize = u => (u.size || (/ Ej|^Ej| Ej/.test(u.name) ? (NOPURGE ? 3 : 4) : 3));
