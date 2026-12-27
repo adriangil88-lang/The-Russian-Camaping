@@ -1,0 +1,38 @@
+import subprocess, shutil, os, sys, json
+SRC='/home/claude/the-russian-camaping'
+MUTS={
+ 'M1_CRT':("['AE', 'AE', 'AE', 'A1', 'AR', 'AR']","['AE', 'AE', 'AE', 'A1', 'AR', 'C']"),
+ 'M2_SUPRANGE':("const R = S.wx === 'N' ? 4 : 8, ez = getZoc(S, other(sd));\n    const seen = new Map([[q.h, 0]])","const R = S.wx === 'N' ? 4 : 9, ez = getZoc(S, other(sd));\n    const seen = new Map([[q.h, 0]])"),
+ 'M3_STACK':("return n <= (army ? 2 : 3);","return n <= (army ? 2 : 4);"),
+ 'M4_HQZOC':("const noZoc = u => u.kind === 'worker';","const noZoc = u => u.kind === 'worker' || u.kind === 'hq' || u.kind === 'leader';"),
+ 'M5_TIER2':("if (u.kind === 'armor' || u.kind === 'mech') return 'B'; // TCM: blindados soviéticos","if (u.gd && u.kind === 'armor') return 'B'; // TCM: blindados soviéticos"),
+ 'M6_STUKA':("add = 3; o.airN = 1;","add = 2; o.airN = 1;"),
+ 'M7_MUD':("wx === 'M' ? Math.min(m, 2)","wx === 'M' ? Math.min(m, 3)"),
+ 'M8_STURM':("if (S.turn >= 14) { if (y === 1943)","if (S.turn >= 12) { if (y === 1943)"),
+
+ 'M9_RAILCAP':("T.railCap = S => S.side === 'A' ? (S.wx === 'N' ? 3 : 6) : 5;","T.railCap = S => S.side === 'A' ? (S.wx === 'N' ? 3 : 7) : 5;"),
+ 'M10_COMBSUP':("if (lvl === 3) { const ez = getZoc(S, 'S'); if (NB[q.h].some(n => !ez[n] && NB[n].some(axCity))) return true; }","/*mut*/"),
+ 'M11_STRAITZOC':("if (LAND[n] && !T.STRAIT.has(h * 4096 + n)) z[n] = 1;","if (LAND[n]) z[n] = 1;"),
+ 'M12_FIN':("if (S.turn >= 21 && !S.surr.FN && S.ctrl[LAB.E10] !== 1) surrenderNation(S, 'FN');","if (S.turn >= 22 && !S.surr.FN && S.ctrl[LAB.E10] !== 1) surrenderNation(S, 'FN');"),
+ 'M13_SNOWSUP':("const R = S.wx === 'N' ? 4 : 8, ez = getZoc(S, other(sd));\n    const seen = new Map([[q.h, 0]])","const R = S.wx === 'N' ? 5 : 8, ez = getZoc(S, other(sd));\n    const seen = new Map([[q.h, 0]])"),
+ 'M14_BERLIN':("if (S.ctrl[LAB.E31] === 2) S.over = { w: 'S', why: 'Los soviéticos controlan Berlín' }; // 25.1.2","/*mut*/"),
+ 'M15_WOODS':("(u.kind === 'inf' || u.kind === 'mtn' || u.kind === 'para' || u.kind === 'lw');\n    if (t === 2)","(u.kind === 'inf' || u.kind === 'mtn' || u.kind === 'para');\n    if (t === 2)"),
+}
+sel=sys.argv[1:] or list(MUTS)
+for k in sel:
+    a,b=MUTS[k]
+    d='/tmp/mut_'+k
+    shutil.rmtree(d,ignore_errors=True)
+    os.makedirs(d)
+    for f in os.listdir(SRC):
+        if f in('docs','.git','vassal','rules','audit'): continue
+        sp=os.path.join(SRC,f)
+        if os.path.isfile(sp): shutil.copy(sp,d)
+    shutil.copytree(SRC+'/audit',d+'/audit')
+    s=open(d+'/engine.js').read()
+    if a not in s: print(k,'PATRON NO ENCONTRADO'); continue
+    open(d+'/engine.js','w').write(s.replace(a,b,1))
+    r=subprocess.run(['node',d+'/audit/oracle2.js','4','7','full'],capture_output=True,text=True,timeout=500)
+    out=r.stdout+r.stderr
+    ids=[l.split(']')[0][1:] for l in out.splitlines() if l.startswith('[')]
+    print(k,'DETECTADA' if ids else 'NO DETECTADA',ids)

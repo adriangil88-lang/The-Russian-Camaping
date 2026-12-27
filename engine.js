@@ -26,6 +26,7 @@
   const lvlCol = l => l <= 1 ? 0 : l <= 3 ? 1 : l === 4 ? 2 : l === 5 ? 3 : l === 6 ? 4 : l === 7 ? 5 : l === 8 ? 6 : l <= 10 ? 7 : 8;
   const RESN = { AE: 'Atacante eliminado', A1: 'Atacante pierde 1 unidad', AR: 'Atacante se retira', C: 'Contacto', EX: 'Intercambio', DR: 'Defensor se retira', D1: 'Defensor pierde 1 unidad', DE: 'Defensor eliminado', DS: 'Defensor se rinde' };
   T.RESN = RESN;
+  T.WTAB = WTAB;
   T.crtRes = (l, d) => l >= 14 ? 'VA' : CRT[lvlCol(l)][d - 1];
   T.lvlName = l => l < 5 ? '1:' + (6 - l) : (l - 4) + ':1';
   // ---- ciudades-objetivo
@@ -90,7 +91,7 @@
   const other = s => s === 'A' ? 'S' : 'A';
   T.other = other;
   const exempt = u => u.kind === 'hq' || u.kind === 'leader' || u.kind === 'worker' || u.kind === 'partisan' || u.cond === 'ak' || u.id === 'A050'; // 6.3: la 2-7 de Reserva SS no cuenta para el apilamiento
-  const noZoc = u => u.kind === 'hq' || u.kind === 'leader';
+  const noZoc = u => u.kind === 'worker'; // 7.1 "cada unidad crea una ZC" + nota de diseño 5.ª ed. ("los líderes vuelven a crear ZC"): CG y líderes SÍ ejercen ZC
   const usize = u => u.size || (/Ej/.test(u.name) && !/Gd$/.test('') ? 4 : 3);
   let NOPURGE = false;
   T.usize = u => (u.size || (/ Ej|^Ej| Ej/.test(u.name) ? (NOPURGE ? 3 : 4) : 3));
@@ -138,7 +139,8 @@
       if (u.kind === 'armor' || u.kind === 'mech') return 'B';
       return 'C';
     }
-    if (u.gd && (u.kind === 'armor' || u.kind === 'cav' || u.kind === 'mech')) return 'B';
+    if (u.kind === 'armor' || u.kind === 'mech') return 'B'; // TCM: blindados soviéticos (guardias o no) 2 hexágonos en el 2.º impulso
+    if (u.gd && (u.kind === 'inf' || u.kind === 'cav')) return 'B'; // TCM: infantería y caballería de la Guardia
     return 'C';
   }
   T.allow = function (S, id) {
@@ -930,6 +932,7 @@
     if (S.turn === 3) S.wxSep = w;
     S.wx = w; S.wroll = { die, drm: S.wdrm, row, mod }; S.wdrm = Math.max(-6, Math.min(6, S.wdrm + mod));
   }
+  T.airTokens = S => airTokens(S);
   function airTokens(S) {
     const y = T.turnYear(S.turn), w = S.wx; let st = 0, sm = 0;
     if (w !== 'N') {
