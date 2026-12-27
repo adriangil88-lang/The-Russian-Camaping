@@ -31,6 +31,8 @@ MUTS={
  'M28_WORKZOC':("const noZoc = u => false;","const noZoc = u => u.kind === 'worker';"),
  'M29_CTRLBOTH':("else if (za[h] && zs[h]) c = 0;","else if (za[h] && zs[h]) c = S.cl[h];"),
  'M30_CTRLZOC':("else if (za[h]) c = 1;\n      else if (zs[h]) c = 2;","else if (za[h]) c = 1;\n      else if (zs[h]) c = S.cl[h];"),
+ 'M31_RAILZOC':("(CITY[h] ? true : !ez[h]);\n    let fr = []","true;\n    let fr = []"),
+ 'M32_RAILCITY':("S.ctrl[h] === 1 && RAILN[h].length && S.axr[h] !== 1) S.axr[h] = 1; // 9.4.3","S.ctrl[h] === 1 && RAILN[h].length && S.axr[h] !== 1 && h % 2) S.axr[h] = 1; // 9.4.3"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }

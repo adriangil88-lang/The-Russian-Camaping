@@ -297,6 +297,7 @@ T.endCombat = function (S) {
   const preSup = impBefore === 2 ? cloneS(S) : null;
   inEnd = true; snapR = null; let r; try { r = origEndCombat.apply(T, arguments); } finally { inEnd = false; } watchTurn(S);
   watchFlow(S, true);
+  if (preSup && snapR) checkRailEnd(preSup, snapR, sideBefore);
   if (preSup && snapR) checkSupplyEnd(preSup, S, sideBefore, snapR); else if (preSup) cov('SUP.noSnap');
   if (sideBefore === 'S' && impBefore === 2) { checkSurr(S, turnBefore); checkVictory(S, turnBefore, !(S.opts && S.opts.o && Object.keys(S.opts.o).length)); }
   watchStack(S, 'endCombat');
@@ -336,6 +337,7 @@ let MAIN = null;
 function entryChk(S, id, u, q, plain) {
         if (plain && !(S.opts && S.opts.scen && S.opts.scen !== 'full' && S.turn <= ({ estalla: 1, barb: 1, fb: 7, zit: 13, bag: 19 }[S.opts.scen] || 1)) && !S.log.slice(-8).some(l => l.m && l.m.indexOf('Refuerzo en el norte (regla 20.6): ' + U(id).name) === 0 || (FLOW.replSeen && FLOW.replSeen[id])) && !S.log.slice(-8).some(l => l.m && (l.m.indexOf(U(id).name + ' se lanza') === 0 || l.m.indexOf(U(id).name + ' sustituye a') === 0))) { cov('REINF.entry'); const h = q.h, sd = u.side, pl = u.place, nme = U(id).name, en = sd === 'A' ? 2 : 1;
           if (!LAND[h]) viol('REINF.entry', nme + ' entra en ' + hexNm(h) + ' que no es tierra (20.2)');
+          { const here = Object.keys(S.u).filter(i => (S.u[i].st === 'map' || S.u[i].st === 'arr') && S.u[i].h === h && U(i).side === sd); cov('REINF.stack'); if (!stackLegal(S, h, here)) viol('REINF.stack', nme + ' entra en ' + hexNm(h) + ' incumpliendo el apilamiento (20.4)'); }
           if (S.ctrl[h] === en && pl !== 'PART' && !(S.opts && S.opts.o && Object.keys(S.opts.o).length) && u.kind !== 'worker') viol('REINF.entry', nme + ' entra en ' + hexNm(h) + ' controlado por el enemigo (20.4)');
           const CITYH = { MOSCOW: 'R9', KURSK: 'X13', MURM: 'C1', STALINO: 'FF16', SEVASTOPOL: 'JJ23', ROSTOV: 'II14', STALINGRAD: 'II7', WAR: 'L26', BUC: 'BB31', BERLIN: 'E31', LAP: null, HUNG: 'T33' };
           const south = H[h].l.match(/^QQ(\d+)$/) && +H[h].l.slice(2) >= 5 && +H[h].l.slice(2) <= 16;
@@ -370,7 +372,7 @@ function watchFlow(S, ctl) {
         const sovNear = (lab, r) => { const sets = [FLOW.sovPrev || [], Object.keys(S.u).filter(i => U(i).side === 'S' && onMap(S, i) && !['worker', 'partisan'].includes(U(i).kind)).map(i => S.u[i].h)]; return sets.some(a => a.some(h => hdist(h, LAB[lab]) <= r)); };
         const yr = 1941 + Math.floor((e.k + 1) / 6);
         if (gm && !opts0) { cov('GARR.BG'); if (yr < 1943 || (gm[1] && yr < 1944)) viol('GARR.BG', 'guarnición búlgara en ' + yr + ' (20.7: desde 1943; la de 1944 desde 1944)'); if (!sovNear('BB31', 5)) viol('GARR.BG', 'guarnición búlgara sin unidad soviética a ≤5 hexágonos de Bucarest (20.7)'); if (e.i !== 1 || e.s !== 'A') viol('GARR.BG', 'guarnición búlgara fuera del primer impulso del Eje (20.7)');
-          const nm = gm[2].split(', '), okSet = gm[1] ? ['91 Mtñ', '97 Mtñ', 'V SS Mtñ', '15 Mtñ', '21 Mtñ'] : ['15 Mtñ', '21 Mtñ']; for (const n of nm) if (!okSet.includes(n)) viol('GARR.BG', n + ' no pertenece a la guarnición búlgara (20.7)'); }
+          const nm = gm[2].split(', '), okSet = gm[1] ? ['91 Mtñ', '97 Mtñ', '5 SS Mtñ', '15 Mtñ', '21 Mtñ'] : ['15 Mtñ', '21 Mtñ']; for (const n of nm) if (!okSet.includes(n)) viol('GARR.BG', n + ' no pertenece a la guarnición búlgara (20.7)'); }
         if (wm && !opts0) { cov('GARR.WAR'); if (yr < 1944) viol('GARR.WAR', 'guarnición de Varsovia en ' + yr + ' (20.8: desde 1944)'); if (!sovNear('L26', 2)) viol('GARR.WAR', 'guarnición de Varsovia sin unidad soviética a ≤2 hexágonos de Varsovia (20.8)'); if (e.i !== 1 || e.s !== 'A') viol('GARR.WAR', 'guarnición de Varsovia fuera del primer impulso del Eje (20.8)'); }
         const lv = e.m && e.m.match(/^Abandonan el frente oriental: (.+)$/); if (lv && !opts0) { cov('LEAVE'); const nms = lv[1].split(', '), ids = nms.map(n => Object.keys(S.u).find(i => U(i).name === n && U(i).side === 'A')); 
           if (e.k === 19) { if (nms.length !== 2) viol('LEAVE', 'en MAY-JUN 1944 abandonan ' + nms.length + ' unidades (20.9.2: dos Panzerkorps)'); if (ids.some(i => i === undefined || U(i).kind !== 'armor')) viol('LEAVE', 'abandono de 1944 que no son Panzerkorps (20.9.2)');
@@ -544,6 +546,19 @@ function railSources(S, sd, OCC, ez) { // 17.2.2: hexágonos con ferrocarril CON
 }
 function rowExt() { if (rowExt.c) return rowExt.c; const c = {}; H.forEach((h, i) => { if (h.off) return; const o = c[h.r] = c[h.r] || { a: i, b: i }; if (h.x < H[o.a].x) o.a = i; if (h.x > H[o.b].x) o.b = i; }); return rowExt.c = c; }
 const isWest = h => rowExt()[H[h].r].a === h, isEast = h => rowExt()[H[h].r].b === h; const isSouth = h => H[h].r >= 1 + Math.max(...H.filter(x => !x.off).map(x => x.r)) - 1;
+function checkRailEnd(pre, R, side) { // 9.4: conversión ferroviaria al final del turno (R = estado tras railConvert, antes de la limpieza de suministro)
+  if (!pre.axr || !R.axr) return; cov('RAILCONV'); const OC = occ(R); const zS = new Set(), zA = new Set();
+  for (const [h, ids] of OC) for (const id of ids) { const u = U(id); if (u.kind === 'partisan') continue; const st = u.side === 'A' ? zA : zS; st.add(h); for (const n of NB[h]) if (LAND[n] && !PROH.has(h * 4096 + n) && !STRAIT.has(h * 4096 + n)) st.add(n); }
+  if (side === 'A') {
+    for (let h = 0; h < N; h++) { if (H[h].city >= 1 && R.ctrl[h] === 1 && RAIL[h].length && R.axr[h] !== 1) viol('RAIL.city', 'ciudad controlada por el Eje con ferrocarril sin convertir en ' + hexNm(h) + ' (9.4.3)');
+      if (pre.axr[h] === 1 && R.axr[h] !== 1 && R.ctrl[h] === 1) viol('RAIL.lost', 'el Eje pierde el ferrocarril convertido de ' + hexNm(h) + ' durante su turno (9.4.1)');
+      if (pre.axr[h] !== 1 && R.axr[h] === 1) { if (!RAIL[h].length) viol('RAIL.new', 'conversión en ' + hexNm(h) + ' sin ferrocarril (9.4)');
+        if (zS.has(h) && !(H[h].city >= 1 && R.ctrl[h] === 1)) viol('RAIL.zoc', 'conversión en ' + hexNm(h) + ' bajo ZC soviética (9.4.1)');
+        const seen = new Set([h]); const st = [h]; let ok = false; while (st.length && !ok) { const x = st.pop(); if ((H[x].city >= 1 && R.ctrl[x] === 1) || MWEST.has(x)) { ok = true; break; } for (const n of RAIL[x]) if (!seen.has(n) && (!zS.has(n) || (H[n].city >= 1 && R.ctrl[n] === 1)) && !(H[n].city >= 1 && R.ctrl[n] !== 1) && !(OC.get(n) || []).some(i => U(i).side === 'S')) { seen.add(n); st.push(n); } } // ruta limpia: sin ZC soviética ni ciudades no controladas (9.4.4)
+        if (!ok && process.env.DBGR) console.log('RAILDBG', hexNm(h), 'comp', [...seen].map(x => hexNm(x) + (H[x].city ? 'C' + R.ctrl[x] : '') + 'z' + (zS.has(x) ? 1 : 0)).join(' '), 'nbrRail', RAIL[h].map(n => hexNm(n) + ':' + R.axr[n] + ':' + R.ctrl[n]).join(' '));
+        if (!ok) viol('RAIL.route', 'ferrocarril convertido en ' + hexNm(h) + ' sin ruta limpia hasta una ciudad del Eje o el margen occidental (9.4.4)'); } } }
+  else for (let h = 0; h < N; h++) { if (pre.axr[h] !== 1 && R.axr[h] === 1) viol('RAIL.sovGain', 'el soviético convierte a ancho alemán ' + hexNm(h) + ' (9.4.5)'); if (H[h].city >= 1 && R.ctrl[h] === 2 && RAIL[h].length && R.axr[h] === 1) viol('RAIL.sovCity', 'ciudad soviética con ferrocarril alemán en ' + hexNm(h) + ' (9.4.3)'); }
+}
 function checkSupplyEnd(preEnd, post, side, R0) {
   // 4.1.6 / 4.2.5 / 17.2: en la fase final se actualiza el control y se elimina toda unidad del jugador activo sin suministro general.
   // R0 = estado exacto en el instante de comprobar el suministro (captura en la primera consulta del motor, antes de eliminar).
@@ -679,7 +694,7 @@ const LIMITS = [
   'EFECTOS DE COMBATE: se verifican bajas por resultado (AE/A1/AR/C/EX/D1/DR/DE/DS), distancia de retirada ≤2, no ZC, no agua, bosque (14.2) y apilamiento; NO se verifica qué unidad concreta elige el defensor/atacante para las bajas (13.x «a elección») ni la retirada «hacia adelante».',
   'ARTILLERÍA (26.5) y opciones/variantes (cap. 26–28): ninguna auditada (se corre sin opciones). Las comprobaciones de movimiento/ferrocarril se desactivan si hay S.opts.o.',
   'TRANSPORTE MARÍTIMO: auditados dado/límite/puertos/zonas/invasiones (10.1–10.7); NO la corrección de las rutas puerto→puerto concretas ni la regla 13.8 (combate tras invasión) ni el estrecho de Kerch al atacar.',
-  'REFUERZOS/REEMPLAZOS/MOTORIZACIÓN: auditados turno/impulso de llegada (20), hexágono de entrada: ciudad o margen oriental/occidental/meridional y Laponia (20.2–20.6), reemplazos del Eje (21.1–21.6: cantidades exactas con reserva completa, turnos, impulso, aliados, Italia 21.5) y soviéticos (22.1–22.8), motorización (23.1/23.2), guarniciones búlgara y de Varsovia (20.7/20.8) y abandono del frente (20.9). NO auditados: la posición de llegada de refuerzos que se mueven por ferrocarril en el mismo impulso (se ve solo la final), apilamiento al entrar (20.4), restricción del 2.º impulso en ZC (20.3), RUFM (20.1) y embolsamientos fuera del mapa (20.10). La elección del cuerpo sustituido en la motorización (23.1), de los Panzerkorps/cuerpos que abandonan el frente (20.9) y del hexágono de Laponia (20.6) la hace el motor, no el jugador: pendiente de implementar como decisión del jugador.',
+  'REFUERZOS/REEMPLAZOS/MOTORIZACIÓN: auditados turno/impulso de llegada (20), hexágono de entrada: ciudad o margen oriental/occidental/meridional y Laponia (20.2–20.6), reemplazos del Eje (21.1–21.6: cantidades exactas con reserva completa, turnos, impulso, aliados, Italia 21.5) y soviéticos (22.1–22.8), motorización (23.1/23.2), guarniciones búlgara y de Varsovia (20.7/20.8) y abandono del frente (20.9). NO auditados (apilamiento SÍ auditado al llegar): la posición de llegada de refuerzos que se mueven por ferrocarril en el mismo impulso (se ve solo la final), restricción del 2.º impulso en ZC (20.3), RUFM (20.1) y embolsamientos fuera del mapa (20.10). La elección del cuerpo sustituido en la motorización (23.1), de los Panzerkorps/cuerpos que abandonan el frente (20.9) y del hexágono de Laponia (20.6) la hace el motor, no el jugador: pendiente de implementar como decisión del jugador.',
   'PARACAIDISTAS Y PARTISANOS: auditados lanzamiento (18.1, 18.3) y colocación/retirada de partisanos (19.1, 19.3); NO 19.2 (ZC de partisanos en ferrocarril/retirada) ni 19.4.',
   'VICTORIA: Berlín/Moscú+Stalin/desenlace repentino/duración de escenarios auditados; NO la puntuación por PV con línea inicial (27.x «Fall Blau», «Zitadelle»), ni 25.1.1(3)/25.1.2(2) (factores salidos por un margen, 20.10).',
   'INTERPRETACIÓN: en 25.2 «cualquier jugador» se lee simétricamente (el soviético también gana por desenlace repentino si controla todos los objetivos del año).',
