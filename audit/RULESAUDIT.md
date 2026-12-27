@@ -64,3 +64,6 @@ Ver el array `LIMITS` de `audit/oracle2.js` (L1–L12): datos del mapa (terreno,
 - Partisanos 19.2 completado: la conversión ferroviaria del oráculo ya cuenta la ZC del partisano en su hexágono (S.PART2); M45 (partisanos con ZC completa) detectada (45/45). Se exporta T.railConvert para la prueba.
 
 - Kerch 8.5 (S.KERCH, M46) y eliminación en retirada sin ruta (RET.elim, 13.4/13.5) cubiertos; 46/46 mutaciones. Fallo real corregido: la línea de suministro (17.2.2) no terminaba en un hexágono ferroviario fuente ocupado por unidades propias en ZC enemiga, aunque railSrc lo admite como fuente; ahora coincide (partida barb semilla 12756). sw trc-v81.
+
+## L1 datos de mapa (map_check.py)
+- Mar/lago: 4 lagos (D5, G14, H4, M5) y 17 hexágonos bálticos bajo paneles eran tierra → agua. Ríos: 18 `rv` falsos quitados, E0/W0 `rv`=1, 49 pares `rivx` sin río quitados, 2 de borde añadidos (E1–E0, V1–W0). `python3 audit/map_check.py` sale 0. Regresión de 6 escenarios sin violaciones; mutaciones 46/46. Pendiente: bosque/montaña/pantano, ferrocarril y PROH contra imagen.

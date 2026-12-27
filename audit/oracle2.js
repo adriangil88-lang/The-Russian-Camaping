@@ -782,7 +782,7 @@ function runGame(g, seed, scen, level) {
 
 // ============================================================ LÍMITES (lo que este oráculo NO verifica o verifica solo parcialmente) — se imprimen en cada informe
 const LIMITS = [
-  'DATOS-MAPA: el terreno de cada hexágono (t), los ríos (rivx), el ferrocarril (rail) y las ciudades salen de data.json y NO se han contrastado hexágono a hexágono con map.jpg; solo la geometría (vecindad) se recalcula desde x/y. Lados prohibidos (PROH) transcritos a mano, sin verificar visualmente.',
+  'DATOS-MAPA: mar/lago/tierra (t==4) y ríos (rv, rivx) contrastados contra map.jpg con audit/map_check.py (1378 hexágonos; corregidos 17 hexágonos de mar bajo paneles, 4 lagos, 18 rv falsos, 49 rivx sin río; añadidos 2 ríos de borde). Terreno bosque/montaña/pantano y ciudades solo contrastados visualmente con superposición; ferrocarril (rail) y lados prohibidos (PROH) sin verificar contra la imagen.',
   'REGIÓN: «en Rusia» (17.3), fronteras de Hungría/Rumanía/Bulgaria/Finlandia (5.5, 24.x) se toman de data.json/motor (T.isAxisSide, D.ctry, T.finSet): no se recalculan.',
   'BULGARIA: S.bgOpen (20.7, llegada de la guarnición búlgara a Bucarest) es estado del motor; no se verifica su activación.',
   'COMBATE FORZADO: los ataques de T.autoForced (16.3/12.3) SÍ pasan por el gancho de ataque (ATT.forced, auditados factores/resultado/retirada); NO se audita la decisión del motor entre rendir o atacar con otras unidades al agruparlas, solo que el ataque resultante sea legal.',
