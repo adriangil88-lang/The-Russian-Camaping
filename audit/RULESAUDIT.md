@@ -26,12 +26,14 @@ Corre partidas IA vs IA con el motor real y, en cada acción, **recalcula lo esp
 | GARR.BG/WAR, S.GARR, LEAVE | Guarniciones búlgara y de Varsovia (20.7/20.8: año, distancia, impulso, unidades) y abandono del frente (20.9: turnos 19/24/25, SS primero, cantidades) |
 | CTRL, LEADER, S.LEAD | Control de ciudades/yacimientos tras cada actualización (17.2.1: ocupación, ZC propia no disputada, nadie si ZC de ambos, partisanos no cuentan) y penalización de liderazgo (11.3) |
 | RAIL.city/zoc/route/lost/sovGain/sovCity, REINF.stack | Conversión ferroviaria al final de cada turno (9.4: ciudades propias convertidas, no convertir en ZC enemiga, ruta limpia hasta ciudad/margen, no perder ni ganar ancho indebidamente) y apilamiento de refuerzos al llegar (20.4) |
+| S.MOTCH, S.NORTHCH | El jugador humano elige el cuerpo sustituido en la motorización (23.1) y el hexágono de entrada en Laponia (20.6) |
 | PARA.* / PART.* / S.PART | Lanzamiento de paracaidistas (18.1, 18.3), colocación y retirada de partisanos (19.1, 19.3) |
 | VIC.* / S.VIC | Berlín, Moscú + Stalin, desenlace repentino 25.2 (1942–45), duración de cada escenario |
 
 ## Hallazgos de esta auditoría (corregidos en `engine.js`)
 
 1. **Segundo impulso soviético (TCM)**: los blindados soviéticos (no Guardia) y la infantería de la Guardia se quedaban con 0 hexágonos; la tabla da 2 (claro/barro ligero), 1 (nieve). Corregido en `tier2()`.
+7. **Elecciones del jugador (23.1, 20.6)**: el motor elegía solo el cuerpo sustituido por la motorización y el hexágono de Laponia; ahora lo elige el jugador humano (la IA sigue automática). Corregido.
 6. **ZC de las UT (22.2)**: las unidades de trabajadores no ejercían ZC; la regla dice que se consideran unidades de combate a efectos de generar ZC. Corregido.
 4. **Entrada de refuerzos soviéticos (20.5)**: el motor permitía entrar por Sarátov y Stalingrado, que no son margen del mapa. Corregido.
 5. **Reemplazos del Eje 5-4/4-4 (21.6)**: faltaba poder sustituir por infantería alemana de menor factor distinta de la 3-4. Corregido.
@@ -40,7 +42,7 @@ Corre partidas IA vs IA con el motor real y, en cada acción, **recalcula lo esp
 
 Falsos positivos del oráculo resueltos (ajustados en el propio oráculo): ZC no cruza el estrecho (8.5.2), tope de Stuka por CG, VA ⇒ no entrar en ZC (16.2), Finlandia rendida es permanente (24.1), rendición por Leningrado (24.5), comprobación de suministro sobre el estado exacto de la fase final, nombre del yacimiento de Maikop (`oil`), lectura simétrica de 25.2.
 
-## Pruebas de mutación (32/32 detectadas)
+## Pruebas de mutación (34/34 detectadas)
 
 CRT, rango de suministro (8→9 y nieve 4→5), apilamiento 3→4, CG sin ZC, `tier2`, Stuka +3→+2, barro ligero, Sturmovik desde turno 12, capacidad ferroviaria 6→7, suministro en combate nivel 3, ZC a través del estrecho, rendición de Finlandia un turno tarde, Berlín sin victoria inmediata, bosque sin parada para la Luftwaffe, +2 soviético en el Báltico, distancia de las SS a los partisanos, alcance de lanzamiento, invasión temprana del Eje, lanzamiento en bosque. Script: `audit/run_mut.py` (copia el repo a /tmp y aplica cada mutación).
 

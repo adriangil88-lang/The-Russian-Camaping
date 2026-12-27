@@ -747,7 +747,7 @@
     return D.hexes.map((h, i) => i).filter(i => LAND[i] && S.ctrl[i] === 1 && (CITY[i] || RAILN[i].length) && !(ukP && T.ukSet().has(i)) && !T.isAxisSide(i) && !S._occ[i].length && !ez[i] && !ss.some(x => T.dist(x, i) <= 5));
   }
   T.partCands = S => partCands(S);
-  T.axisRepl = S => axisRepl(S); T.axisSpecial = S => axisSpecial(S);
+  T.axisRepl = S => axisRepl(S); T.axisSpecial = S => axisSpecial(S); T.northRein = S => northRein(S);
   function resCands(S) { // 28.7.5: además, Polonia a ≤3 hexágonos de Varsovia
     const ez = getZoc(S, 'A'), ss = []; for (const id in S.u) { const q = S.u[id]; if (q.st === 'map' && U(id).nat === 'SS' && !U(id).gb && U(id).side === 'A') ss.push(q.h); }
     const base = partCands(S);
@@ -772,9 +772,17 @@
   T.utToSiberia = function (S, id) { if (!T.utPending(S).includes(id)) return false; const q = S.u[id]; q.sibDec = 1; q.st = 'evac'; q.back = S.turn + 3; log(S, U(id).name + ' llega directamente a Siberia (28.7: 3 turnos de pérdida de producción)', 'rep'); return true; };
   T.utPlace = function (S, id) { if (!T.utPending(S).includes(id)) return false; S.u[id].sibDec = 0; placeArrivals(S); return true; };
   T.utAuto = function (S) { for (const id of T.utPending(S)) { const hs = entryHexes(S, id); const near = hs.length ? Math.min(...hs.map(h => nearestEnemy(S, h, 'S'))) : 0; if (near < 6) T.utToSiberia(S, id); else T.utPlace(S, id); } };
+  function northCands(S, id) { const sd = U(id).side; return D.hexes.map((h, i) => i).filter(i => T.letterOf(i) === 'A' && LAND[i] && RAILN[i].length && !S._occ[i].some(x => enemyAt(S, i, sd)) && stackOK(S, i, [id])); }
+  function motDo(S, id, tg) { // 23.1: la unidad motorizada sustituye al cuerpo elegido (por defecto, el más cercano al enemigo)
+    const q = S.u[id], t = U(id).turn; const c = (q.motC || []).filter(i => S.u[i].st === 'map'); q.motWait = 0;
+    if (!tg) { c.sort((a, b) => nearestEnemy(S, S.u[a].h, 'A') - nearestEnemy(S, S.u[b].h, 'A')); tg = c[0]; }
+    if (!tg) { q.st = 'pool'; log(S, U(id).name + ' queda en la reserva de reemplazos (23.2: no hay infantería alemana que sustituir)', 'arr'); return; }
+    const h = S.u[tg].h, nm = U(tg).name; killUnit(S, tg, 'surr'); setLoc(S, id, h); q.free = 1; q.arrT = t; ev(S, { t: 'arr', id, h });
+    log(S, U(id).name + ' sustituye a ' + nm + ' (motorización, regla 23)', 'arr');
+  }
   function arrDue(S, id) {
     const u = U(id), q = S.u[id], sd = S.side;
-    if (u.side !== sd || q.st !== 'arr' || u.turn > S.turn || (u.kind === 'para' && (u.side === 'S' || u.early)) || (u.kind === 'mech' && u.nat === 'GE' && (u.turn === 14 || u.turn === 16) && !q.arrT)) return false;
+    if (u.side !== sd || q.st !== 'arr' || u.turn > S.turn || (u.kind === 'para' && (u.side === 'S' || u.early)) || (u.kind === 'mech' && u.nat === 'GE' && (u.turn === 14 || u.turn === 16) && !q.arrT && !q.motWait)) return false;
     if ((q.rimp || u.month || 1) > S.imp) return false;
     if (u.cond === 'warsaw' && S.ctrl[LAB.L26] !== 1) return false;
     if (utHeld(S, id)) return false; // 28.7.2: el jugador decide si la UT de refuerzo va al mapa o directamente a Siberia
@@ -785,6 +793,8 @@
     const u = U(id);
     if (u.subs) { if (substNamed(S, id)) return null; return [...new Set(substCands(S, id).map(i => S.u[i].h))]; }
     if (u.place === 'PART') return u.res ? resCands(S) : partCands(S);
+    if (S.u[id].motWait) return [...new Set((S.u[id].motC || []).filter(i => S.u[i].st === 'map').map(i => S.u[i].h))]; // 23.1: el jugador elige qué cuerpo sustituye
+    if (S.u[id].north) return northCands(S, id); // 20.6: cualquier hexágono con ferrocarril del margen septentrional no ocupado
     return [...new Set(entryHexes(S, id))];
   }
   const manArr = S => !!(S.manArr && S.manArr[S.side] && !S._autoArr);
@@ -794,7 +804,7 @@
     if (grp.length < 2 || !stackOK(S, h, [id])) return false; return !stackOK(S, h, grp);
   }
   const arrChoice = (S, id) => { const c = arrCands(S, id); return !!(c && (c.length > 1 || (c.length === 1 && arrOver(S, id)))); };
-  function arrDo(S, id, bh) { const q = S.u[id], sd = S.side; if (sd === 'S' && T.letterOf(bh) === 'QQ') S.southT = S.turn; setLoc(S, id, bh); q.free = S.imp === 1 ? 1 : 0; q.arrT = S.turn; ev(S, { t: 'arr', id, h: bh }); S.ctrl[bh] = sd === 'A' ? 1 : 2; }
+  function arrDo(S, id, bh) { const q = S.u[id], sd = S.side; q.north = 0; if (sd === 'S' && T.letterOf(bh) === 'QQ') S.southT = S.turn; setLoc(S, id, bh); q.free = S.imp === 1 ? 1 : 0; q.arrT = S.turn; ev(S, { t: 'arr', id, h: bh }); S.ctrl[bh] = sd === 'A' ? 1 : 2; }
   function placeArrivals(S) {
     const sd = S.side; const placed = [];
     for (const id in S.u) {
@@ -805,7 +815,8 @@
       if (u.place === 'PART') { // partisanos: tras las líneas enemigas
         if (placePart(S, id)) placed.push(id); continue;
       }
-      let c = entryHexes(S, id); if (!c.length) continue;
+      if (q.motWait) { motDo(S, id, null); placed.push(id); continue; }
+      let c = q.north ? northCands(S, id) : entryHexes(S, id); if (!c.length) continue;
       let bh = c[0], bd = 1e9;
       for (const h of c) { const d = nearestEnemy(S, h, sd) + (S._occ[h].length ? 0.5 : 0) + rnd(S) * 0.1; if (d < bd) { bd = d; bh = h; } }
       arrDo(S, id, bh); placed.push(id);
@@ -818,6 +829,7 @@
   T.arrPlace = function (S, id, h) {
     if (!T.arrHexes(S, id).includes(h)) return false; const u = U(id), q = S.u[id];
     if (u.subs) { const tg = substCands(S, id).find(i => S.u[i].h === h); if (!tg || !substArrive(S, id, tg)) return false; }
+    else if (q.motWait) { const tg = (q.motC || []).find(i => S.u[i].st === 'map' && S.u[i].h === h); if (!tg) return false; motDo(S, id, tg); placeArrivals(S); return true; }
     else if (u.place === 'PART') { setLoc(S, id, h); q.free = 0; q.pent = 1; ev(S, { t: 'arr', id, h }); }
     else arrDo(S, id, h);
     log(S, (q.repl ? 'Reemplazo: ' : 'Refuerzo: ') + u.name + ' entra en ' + T.hexName(h), 'arr'); placeArrivals(S); return true; // coloca los que ya no tengan elección
@@ -825,7 +837,8 @@
   T.arrAuto = function (S) { S._autoArr = 1; const r = placeArrivals(S); delete S._autoArr; return r; };
   function arrLeft(S) { // fin de la fase de movimiento: lo no colocado queda en el RUFM (20.1.1); partisanos y sustituciones se colocan
     const l = T.arrPending(S); if (!l.length) return;
-    for (const id of l) { const u = U(id); if (u.subs || u.place === 'PART' || u.vl || u.uk || S.u[id].repl) continue; S.u[id].st = 'rufm'; log(S, u.name + ' queda en el RUFM (20.1.1: refuerzo retrasado voluntariamente)', 'arr'); }
+    for (const id of l) { if (S.u[id].motWait) motDo(S, id, null); }
+    for (const id of l) { const u = U(id); if (S.u[id].st !== 'arr') continue; if (S.u[id].north) { S.u[id].north = 0; S.u[id].st = 'oob'; log(S, u.name + ' se queda en la hoja de OB (20.6)', 'arr'); continue; } if (u.subs || u.place === 'PART' || u.vl || u.uk || S.u[id].repl) continue; S.u[id].st = 'rufm'; log(S, u.name + ' queda en el RUFM (20.1.1: refuerzo retrasado voluntariamente)', 'arr'); }
     T.arrAuto(S);
   }
   // 19.4: al final del segundo impulso soviético, el jugador vuelve a colocar TODOS los partisanos que ya han entrado en juego
@@ -1098,7 +1111,8 @@
       const q = S.u[id]; if (!q || q.st !== 'oob') continue;
       const ez = getZoc(S, other(sd));
       const c = D.hexes.map((h, i) => i).filter(i => T.letterOf(i) === 'A' && LAND[i] && RAILN[i].length && !S._occ[i].some(x => enemyAt(S, i, sd)) && stackOK(S, i, [id]));
-      if (!c.length) continue; const h = c[Math.floor(rnd(S) * c.length)];
+      if (!c.length) continue; if (manArr(S) && c.length > 1) { q.st = 'arr'; q.north = 1; log(S, U(id).name + ' entra por el margen septentrional (regla 20.6): elige el hexágono', 'arr'); continue; }
+      const h = c[Math.floor(rnd(S) * c.length)];
       q.st = 'arr'; setLoc(S, id, h); q.free = S.imp === 1 ? 1 : 0; q.arrT = S.turn; ev(S, { t: 'arr', id, h }); log(S, 'Refuerzo en el norte (regla 20.6): ' + U(id).name + ' llega a ' + T.hexName(h), 'arr');
     }
   }
@@ -1129,6 +1143,7 @@
         let c = inf.filter(i => U(i).cf === want[id]);
         if (!c.length) { const hi = inf.filter(i => U(i).cf > want[id]); const m = Math.min(99, ...hi.map(i => U(i).cf)); c = hi.filter(i => U(i).cf === m); } // 23.2: infantería alemana con factor de combate más alto
         if (!c.length) { q.st = 'pool'; log(S, U(id).name + ' queda en la reserva de reemplazos (23.2: no hay infantería alemana que sustituir)', 'arr'); continue; }
+        if (manArr(S) && c.length > 1) { q.motWait = 1; q.motC = c.slice(); log(S, U(id).name + ': elige qué cuerpo de infantería alemán sustituye (23.1)', 'arr'); continue; }
         c.sort((a, b) => nearestEnemy(S, S.u[a].h, 'A') - nearestEnemy(S, S.u[b].h, 'A'));
         const h = S.u[c[0]].h, nm = U(c[0]).name; killUnit(S, c[0], 'surr'); setLoc(S, id, h); q.free = 1; q.arrT = t; ev(S, { t: 'arr', id, h });
         log(S, U(id).name + ' sustituye a ' + nm + ' (motorización, regla 23)', 'arr');
