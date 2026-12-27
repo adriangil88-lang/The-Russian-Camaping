@@ -25,6 +25,8 @@ MUTS={
  'M22_MOTCF':("A077: 3, A079: 3","A077: 2, A079: 3"),
  'M23_REPLOIL':("S.ctrl[h] === 1 && !(T.neutralOn(S) && T.romSet().has(h))) oil++;","S.ctrl[h] === 1 && !(T.neutralOn(S) && T.romSet().has(h))) oil += 2;"),
  'M24_REPLCITY':("S._occ[i].some(x => U(x).kind === 'worker') && !rb.cities[i]);","S._occ[i].some(x => U(x).kind === 'worker'));"),
+ 'M25_GARRBG':("near('BB31', 5)) call(['A088', 'A089'], 'Guarnición búlgara llega","near('BB31', 6)) call(['A088', 'A089'], 'Guarnición búlgara llega"),
+ 'M26_GARRWAR':("near('L26', 2)) call(T.opt","near('L26', 3)) call(T.opt"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }

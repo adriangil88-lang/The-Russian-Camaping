@@ -23,6 +23,7 @@ Corre partidas IA vs IA con el motor real y, en cada acción, **recalcula lo esp
 | SEA.* | Transporte marítimo: límite de dado, +1 evacuación, −1 por puerto, +2 soviético en el Báltico, 1 operación por zona y turno, 2 invasiones, Báltico sin invasiones, Eje no invade antes de JUL-AGO 1941, puertos controlados (10.1–10.7) |
 | REINF.* / REPL.* | Turno e impulso de llegada de refuerzos (20), reemplazos del Eje solo MAY-JUN 42/43/44 y regreso de Panzerkorps en ENE-FEB 45 (21.2, 20.9.2), rendidos y UT no vuelven (21.3, 22.2), tope de PR, blindados y Guardia por turno (22.5–22.7) |
 | REINF.entry/north/south, REPL.entry/imp/pz/class/ally/city/stavka, S.REPL, MOT.*, S.MOT | Hexágono de entrada de refuerzos y reemplazos (20.2–20.6, 21.1, 22.6), cantidades exactas de reemplazos del Eje con reserva completa (21.2–21.6), reemplazos soviéticos por ciudad con UT (22.6), Stavka (22.8) y motorización (23.1/23.2) |
+| GARR.BG/WAR, S.GARR, LEAVE | Guarniciones búlgara y de Varsovia (20.7/20.8: año, distancia, impulso, unidades) y abandono del frente (20.9: turnos 19/24/25, SS primero, cantidades) |
 | PARA.* / PART.* / S.PART | Lanzamiento de paracaidistas (18.1, 18.3), colocación y retirada de partisanos (19.1, 19.3) |
 | VIC.* / S.VIC | Berlín, Moscú + Stalin, desenlace repentino 25.2 (1942–45), duración de cada escenario |
 
@@ -36,7 +37,7 @@ Corre partidas IA vs IA con el motor real y, en cada acción, **recalcula lo esp
 
 Falsos positivos del oráculo resueltos (ajustados en el propio oráculo): ZC no cruza el estrecho (8.5.2), tope de Stuka por CG, VA ⇒ no entrar en ZC (16.2), Finlandia rendida es permanente (24.1), rendición por Leningrado (24.5), comprobación de suministro sobre el estado exacto de la fase final, nombre del yacimiento de Maikop (`oil`), lectura simétrica de 25.2.
 
-## Pruebas de mutación (24/24 detectadas)
+## Pruebas de mutación (26/26 detectadas)
 
 CRT, rango de suministro (8→9 y nieve 4→5), apilamiento 3→4, CG sin ZC, `tier2`, Stuka +3→+2, barro ligero, Sturmovik desde turno 12, capacidad ferroviaria 6→7, suministro en combate nivel 3, ZC a través del estrecho, rendición de Finlandia un turno tarde, Berlín sin victoria inmediata, bosque sin parada para la Luftwaffe, +2 soviético en el Báltico, distancia de las SS a los partisanos, alcance de lanzamiento, invasión temprana del Eje, lanzamiento en bosque. Script: `audit/run_mut.py` (copia el repo a /tmp y aplica cada mutación).
 
