@@ -39,6 +39,11 @@ MUTS={
  'M36_EXITTURN':("|| !combatKind(u) || S.turn < 5) return false;\n    return T.enemyMargin","|| !combatKind(u) || S.turn < 4) return false;\n    return T.enemyMargin"),
  'M37_DEBTLOSS':("if (debtPool(S).reduce((a, i) => a + U(i).cf, 0) < S.pendDebt) {","if (false && debtPool(S).reduce((a, i) => a + U(i).cf, 0) < S.pendDebt) {"),
  'M38_DEBTAMT':("S.debt[other(S.side)] += u.cf;","S.debt[other(S.side)] += 1;"),
+ 'M39_RUFMRAIL':("T.ownMargin = (sd, h) => LAND[h] && RAILN[h].length > 0 &&","T.ownMargin = (sd, h) => LAND[h] &&"),
+ 'M40_RUFMFREE':("setLoc(S, id, h); q.free = 0; q.mv = 0; q.arrT = S.turn;\n    if (S.side === 'S' && T.letterOf(h) === 'QQ')","setLoc(S, id, h); q.free = 1; q.mv = 0; q.arrT = S.turn;\n    if (S.side === 'S' && T.letterOf(h) === 'QQ')"),
+ 'M41_VASURR':("if (!cov) { log(S, U(id).name + ' se rinde (16.3:","if (false && !cov) { log(S, U(id).name + ' se rinde (16.3:"),
+ 'M42_VPSEC':("CITY[h] === 2 ? 2 : CITY[h] === 1 ? 1 : 0;","CITY[h] === 2 ? 2 : CITY[h] === 1 ? 2 : 0;"),
+ 'M43_VPZIT':("vp: -6,","vp: 60,"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }
@@ -56,7 +61,7 @@ for k in sel:
     s=open(d+'/engine.js').read()
     if a not in s: print(k,'PATRON NO ENCONTRADO'); continue
     open(d+'/engine.js','w').write(s.replace(a,b,1))
-    r=subprocess.run(['node',d+'/audit/oracle2.js','4','7','full'],capture_output=True,text=True,timeout=500)
+    r=subprocess.run(['node',d+'/audit/oracle2.js','4','7',{'M42_VPSEC':'barb','M43_VPZIT':'zit'}.get(k,'full')],capture_output=True,text=True,timeout=500)
     out=r.stdout+r.stderr
     ids=[l.split(']')[0][1:] for l in out.splitlines() if l.startswith('[')]
     print(k,'DETECTADA' if ids else 'NO DETECTADA',ids)

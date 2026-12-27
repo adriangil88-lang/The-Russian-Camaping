@@ -513,6 +513,14 @@ function checkVictory(S, turn, plain) {
     if (OBJN[y]) { const ob = OBJN[y].map(objIdx); if (ob.every(i => i >= 0 && c(i) === 1)) { expect = 'A'; why.push('objetivos ' + y + ' (25.2)'); } else if (ob.every(i => i >= 0 && c(i) === 2)) { expect = 'S'; why.push('objetivos ' + y + ' en manos soviéticas (25.2, "cualquier jugador": lectura simétrica del texto)'); } }
     else if (y === 1945) { const oils = H.map((h, i) => h.oil ? i : -1).filter(i => i >= 0), ger = GERN.map(byName); const sv = S.surr.FN && S.surr.RM && S.surr.HU && ger.some(i => c(i) === 2) && oils.every(i => c(i) === 2), ax = ger.every(i => c(i) === 1) && oils.some(i => c(i) === 1) && !S.surr.RM && !S.surr.HU; if (sv) { expect = 'S'; why.push('1945 soviético (25.2.5)'); } else if (ax) { expect = 'A'; why.push('1945 Eje (25.2.6)'); } }
   }
+  { // 27.1.2/27.2–27.5: puntuación final por PV con la línea inicial; ciudades principales y petróleo 2 PV, secundarias 1; sin control no resta
+    const LN = { estalla: ['fb', -1, 5], barb: ['fb', 4, 10], fb: ['fb', 4, 14], zit: ['zit', -6, 18] }[scen];
+    if (LN && turn === LN[2] && !expect && S.side !== undefined) { const west = new Set(DATA.scen[LN[0]].west.map(l => LAB[l]).filter(x => x !== undefined)); let net = 0;
+      for (let i = 0; i < H.length; i++) { const v = H[i].oil ? 2 : H[i].city === 2 ? 2 : H[i].city === 1 ? 1 : 0; if (!v) continue; if (!west.has(i) && c(i) === 1) net += v; if (west.has(i) && c(i) === 2) net -= v; }
+      net += (S.vpx || 0); const want = net >= LN[1] ? 'A' : 'S'; cov('VIC.PV');
+      if (S.over && S.over.w !== want && /puntuaci/.test(S.over.why || '')) viol('VIC.PV', scen + ': PV netos ' + net + ' (umbral ' + LN[1] + ') deben dar la victoria a ' + want + ' y el motor da ' + S.over.w);
+      if (S.over) { const m = /puntuación final ([+-]?\d+) PV/.exec(S.over.why || ''); if (m && +m[1] !== net) viol('VIC.PV', scen + ': el motor puntúa ' + m[1] + ' PV y el oráculo ' + net + ' (27.1.2)'); }
+      else viol('VIC.PV', scen + ': el escenario debe terminar en el turno ' + turn + ' por puntos (' + net + ' PV)'); } }
   if (expect && (!S.over || S.over.w !== expect) && process.env.DBGR) console.log('VICDBG', turn, S.turn, S.side, (OBJN[y] || []).map(n => n + ':' + c(objIdx(n)) + ':' + H[objIdx(n)].name + ':' + T.LAB && Object.keys(T.LAB).find(k => T.LAB[k] === objIdx(n))).join(' '), T.OBJ[y].map(l => l + ':' + S.ctrl[T.LAB[l]]).join(' '));
   if (expect && (!S.over || S.over.w !== expect)) viol('VIC.missed', 'turno ' + turn + ' (' + scen + '): debía ganar ' + expect + ' por ' + why.join(', ') + ' y S.over=' + JSON.stringify(S.over && S.over.w));
   if (S.over && plain) { const endT = END_TURN[scen]; const reasonOK = expect || turn >= endT; if (!reasonOK && !/Siberia|20\.9|20\.10|compensar|claudicación/.test(S.over.why || '')) viol('VIC.early', 'partida terminada en turno ' + turn + ' sin causa del reglamento: ' + (S.over.why || '').slice(0, 100)); }
@@ -704,6 +712,23 @@ function staticChecks() {
     if (!Sa.over || Sa.over.w !== 'A') viol('S.DEBT', 'el soviético no puede igualar ' + (tot + 5000) + ' factores y no pierde de inmediato (20.10.2): S.over=' + JSON.stringify(Sa.over && Sa.over.w));
     const Sb = mk2(4); T.endCombat(Sb); if (Sb.over || Sb.pendDebt !== 4 || Sb.side !== 'S') viol('S.DEBT', 'con deuda 4 el rival debe eliminar ' + 4 + ' factores antes de colocar refuerzos (motor pendDebt=' + Sb.pendDebt + ', side=' + Sb.side + ')');
     else { const pool = T.debtPool(Sb); if (!pool.length) viol('S.DEBT', 'sin unidades elegibles para pagar la deuda'); else { const big = pool.find(i => U(i).cf >= 4); if (big) { T.payDebt(Sb, big); if (Sb.pendDebt !== 0 || S.u && Sb.u[big].st === 'map') viol('S.DEBT', 'pagar con una unidad de cf≥deuda debe saldar la deuda (pendDebt=' + Sb.pendDebt + ')'); } } } }
+  // 20.1: RUFM. Se llega por el margen propio con ferrocarril; la unidad que sale del RUFM no tiene transporte ferroviario gratuito
+  { const rowEx = {}; H.forEach((h, i) => { if (h.off) return; const L = h.l.replace(/\d+$/, ''); const o = rowEx[L] = rowEx[L] || { a: i, b: i }; if (h.x < H[o.a].x) o.a = i; if (h.x > H[o.b].x) o.b = i; });
+    for (const sd of ['A', 'S']) { const own = new Set(Object.values(rowEx).map(o => sd === 'A' ? o.a : o.b).filter(i => LAND[i])); if (sd === 'S') for (let i = 0; i < H.length; i++) if (LAND[i] && /^QQ\d+$/.test(H[i].l)) own.add(i);
+      const S21 = T.newGame({ seed: 7, scen: 'full', bid: 0 }); S21.side = sd; S21.imp = 1; S21.phase = 'move'; S21.turn = 6; S21.wx = 'C'; for (const i in S21.u) { if (S21.u[i].st === 'map') { S21.u[i].st = 'pool'; S21.u[i].h = -1; } }
+      const u0 = DATA.units.find(u => u.side === sd && u.kind === 'inf' && !u.gb && u.cf >= 3); cov('S.RUFM'); let bad = 0;
+      for (let h = 0; h < H.length && bad < 3; h++) { if (!LAND[h]) continue; S21.u[u0.id].st = 'map'; S21.u[u0.id].h = h; S21.u[u0.id].arrT = 0; S21.u[u0.id].mv = 0; S21.u[u0.id].rail = 0; T.rebuild(S21); const got = T.canRufm(S21, u0.id), want = own.has(h) && RAIL[h].length > 0;
+        if (got !== want) { bad++; viol('S.RUFM', (sd === 'A' ? 'Eje' : 'Soviético') + ' en ' + hexNm(h) + ': el motor ' + (got ? 'permite' : 'no permite') + ' pasar al RUFM por ferrocarril y el oráculo ' + (want ? 'sí' : 'no') + ' (20.1.1)'); } }
+      S21.u[u0.id].st = 'rufm'; S21.u[u0.id].h = -1; T.rebuild(S21); const hx = T.rufmHexes(S21, u0.id); if (!hx.length) viol('S.RUFM', 'desde el RUFM no hay hexágonos de entrada (20.1.2)'); else { T.fromRufm(S21, u0.id, hx[0]); const q = S21.u[u0.id]; if (q.st !== 'map' || q.free || q.mv) viol('S.RUFM', 'la unidad que sale del RUFM no debe tener ferrocarril gratuito (20.1.2): free=' + q.free + ' mv=' + q.mv); } } }
+  // 16.2/16.3: VA del primer impulso: no ataca en el segundo; si hay enemigos adyacentes y nadie más los ataca, se rinde tras el movimiento
+  { const pickHex = () => { for (let h = Math.floor(H.length / 2); h < H.length; h++) { if (!LAND[h] || H[h].t === 2 || H[h].city) continue; const nb = NB[h].filter(n => LAND[n] && adj(h, n) && !H[n].city); for (const e of nb) { const others = NB[e].filter(n => n !== h && LAND[n] && adj(e, n) && !NB[n].includes(h) && n !== h && !H[n].city); if (others.length) return [h, e, others[0]]; } } return null; };
+    const trio = pickHex(); const inf = sd => DATA.units.filter(u => u.side === sd && u.kind === 'inf' && !u.gb && u.cf >= 3);
+    if (trio) { const [x, e, o] = trio; cov('S.VA16');
+      for (const helper of [false, true]) { const S22 = T.newGame({ seed: 7, scen: 'full', bid: 0 }); S22.turn = 6; S22.side = 'A'; S22.imp = 2; S22.phase = 'move'; S22.wx = 'C'; for (const i in S22.u) { if (S22.u[i].st === 'map') { S22.u[i].st = 'pool'; S22.u[i].h = -1; } }
+        const [va, hp] = inf('A'); const sv = inf('S')[0]; S22.u[va.id].st = 'map'; S22.u[va.id].h = x; S22.u[va.id].va2 = 1; S22.u[sv.id].st = 'map'; S22.u[sv.id].h = e; if (helper) { S22.u[hp.id].st = 'map'; S22.u[hp.id].h = o; } T.rebuild(S22);
+        if (T.canAttackUnit(S22, va.id)) viol('S.VA16', 'una unidad que hizo VA en el primer impulso puede atacar en el segundo (16.2)');
+        T.endMove(S22); const alive = S22.u[va.id].st === 'map';
+        if (helper && !alive) viol('S.VA16', 'la VA del primer impulso se rinde aunque otra unidad ataca a los adyacentes (16.3)'); if (!helper && alive) viol('S.VA16', 'la VA del primer impulso con enemigos adyacentes y sin otra unidad que ataque no se rinde tras el movimiento (16.3)'); } } }
   // línea de suministro general 17.2: longitud 8 (4 con nieve) a una ciudad propia, sin ferrocarril ni ZC
   for (const sd of ['S', 'A']) for (const wx of ['C', 'N']) {
     const S2 = T.newGame({ seed: 5, scen: 'full', bid: 0 }); S2.wx = wx; for (const i in S2.u) { S2.u[i].st = 'pool'; S2.u[i].h = -1; }
