@@ -371,6 +371,7 @@
     let lim = (sea === 'b' ? 2 : 3) + m; if (sea === 's' && sd === 'S' && T.neutralOn(S)) lim = 6; if (sea === 'b' && sd === 'S') lim -= 2; if (kind === 'evac') lim -= 1;
     return { lim, sea, kind };
   };
+  T.seaOpts = seaOpts;
   T.sea = function (S, id, dest) { // dest = hex o -1 (RUFM)
     const q = S.u[id], u = U(id); if (S.over || u.side !== S.side || S.phase !== 'move') return null;
     const src = q.st === 'rufm' ? 'rufm' : 'map';
@@ -725,7 +726,7 @@
       else if (pl === 'ROSTOV') c = [LAB.II14];
       else if (pl === 'STALINGRAD') c = [LAB.II7];
       else if (pl === 'WORK') { c = D.hexes.map((h, i) => i).filter(i => CITY[i] && S.ctrl[i] === 2 && T.numOf(i) <= 25 && !S._occ[i].some(x => U(x).kind === 'worker')); }
-      const defSov = () => D.hexes.map((h, i) => i).filter(i => T.EAST[i] && LAND[i]).concat([LAB.U1, LAB.CC4, LAB.II7]).concat(S.southT !== S.turn ? D.hexes.map((h, i) => i).filter(i => T.letterOf(i) === 'QQ' && T.numOf(i) >= 5 && T.numOf(i) <= 16 && LAND[i]) : []); // 20.5: una unidad por turno por el margen meridional (QQ5-QQ16)
+      const defSov = () => D.hexes.map((h, i) => i).filter(i => T.EAST[i] && LAND[i]).concat(S.southT !== S.turn ? D.hexes.map((h, i) => i).filter(i => T.letterOf(i) === 'QQ' && T.numOf(i) >= 5 && T.numOf(i) <= 16 && LAND[i]) : []); // 20.5: una unidad por turno por el margen meridional (QQ5-QQ16)
       if (!['MOSCOW', 'KURSK', 'MURM', 'WORK', 'STALINO', 'SEVASTOPOL', 'ROSTOV', 'STALINGRAD'].includes(pl)) c = defSov();
       if (!c.filter(ok).length) c = defSov(); // 20.4: por un margen
     }
@@ -746,6 +747,7 @@
     return D.hexes.map((h, i) => i).filter(i => LAND[i] && S.ctrl[i] === 1 && (CITY[i] || RAILN[i].length) && !(ukP && T.ukSet().has(i)) && !T.isAxisSide(i) && !S._occ[i].length && !ez[i] && !ss.some(x => T.dist(x, i) <= 5));
   }
   T.partCands = S => partCands(S);
+  T.axisRepl = S => axisRepl(S); T.axisSpecial = S => axisSpecial(S);
   function resCands(S) { // 28.7.5: además, Polonia a ≤3 hexágonos de Varsovia
     const ez = getZoc(S, 'A'), ss = []; for (const id in S.u) { const q = S.u[id]; if (q.st === 'map' && U(id).nat === 'SS' && !U(id).gb && U(id).side === 'A') ss.push(q.h); }
     const base = partCands(S);
@@ -1184,7 +1186,7 @@
     take(u => u.nat === 'SS', 99); take(u => u.nat === 'LW' && !isCG(u), 99); take(isCG, 99);
     const infWant = [3, 4, 5];
     for (const w of infWant) { // exacto; si no hay, el siguiente más bajo
-      let ok = false; for (const cf of [w, 3]) { if (!ok) ok = take(u => ge(u) && u.kind === 'inf' && u.cf === cf, 1) > 0; } if (!ok) missing.push('inf'); // 21.4/21.6: 3-4, 4-4 y 5-4; el único sustituto admitido es un 3-4
+      let ok = false; for (const cf of [w, 4, 3].filter(c => c <= w)) { if (!ok) ok = take(u => ge(u) && u.kind === 'inf' && u.cf === cf, 1) > 0; } if (!ok) missing.push('inf'); // 21.4/21.6: 3-4, 4-4 y 5-4; si falta uno 5-4 o 4-4, sustituto: infantería alemana de factor menor
     }
     let mt = take(u => ge(u) && u.kind === 'mtn', 1); if (!mt) take(u => ge(u) && u.kind === 'inf' && u.cf === 3, 1); // 21.6: sustituto 3-4
     let mo = take(u => ge(u) && u.kind === 'mech', 1); if (!mo) take(u => ge(u) && u.kind === 'inf' && u.cf === 3, 1); // 21.6: sustituto 3-4

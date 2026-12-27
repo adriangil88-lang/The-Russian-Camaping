@@ -137,7 +137,12 @@ let S0 = null; // estado vigilado
 const VA = new Set(); let vaKey = '';
 function cloneS(S) { return T.clone(S); }
 const origMove = T.move, origAttack = T.attack, origEndMove = T.endMove, origEndCombat = T.endCombat;
+const MXX = Math.max(...H.map(h => h.x));
+// márgenes del mapa (20.5): hexágonos de tierra con algún vecino fuera del mapa; occidental = mitad izquierda del borde, oriental = derecha
+const EDGE = H.map((h, i) => i).filter(i => LAND[i] && NB[i].length < 6);
+const MWEST = new Set(EDGE.filter(i => H[i].x < 400)), MEAST = new Set(H.map((h, i) => i).filter(i => LAND[i] && /^[A-Z]+[01]$/.test(H[i].l)));
 const hexNm = h => H[h].l;
+const PORTSET = new Set();
 
 T.move = function (S, id, dest, mode) {
   CUR.step++; CUR.turn = S.turn; { const k = S.turn + S.side; if (k !== vaKey) { VA.clear(); vaKey = k; } }
@@ -326,17 +331,68 @@ function myCombatSupplied(S, id, OCC) {
 const FLOW = { on: {}, seen: {}, died: {}, surr: {}, rep: {}, init: false };
 function flowReset() { FLOW.ret45 = 0; FLOW.maxW = {}; FLOW.arkMax = 1; FLOW.on = {}; FLOW.seen = {}; FLOW.died = {}; FLOW.surr = {}; FLOW.rep = {}; FLOW.init = false; }
 let MAIN = null;
+function entryChk(S, id, u, q, plain) {
+        if (plain && !(S.opts && S.opts.scen && S.opts.scen !== 'full' && S.turn <= ({ estalla: 1, barb: 1, fb: 7, zit: 13, bag: 19 }[S.opts.scen] || 1)) && !S.log.slice(-8).some(l => l.m && l.m.indexOf('Refuerzo en el norte (regla 20.6): ' + U(id).name) === 0 || (FLOW.replSeen && FLOW.replSeen[id])) && !S.log.slice(-8).some(l => l.m && (l.m.indexOf(U(id).name + ' se lanza') === 0 || l.m.indexOf(U(id).name + ' sustituye a') === 0))) { cov('REINF.entry'); const h = q.h, sd = u.side, pl = u.place, nme = U(id).name, en = sd === 'A' ? 2 : 1;
+          if (!LAND[h]) viol('REINF.entry', nme + ' entra en ' + hexNm(h) + ' que no es tierra (20.2)');
+          if (S.ctrl[h] === en && pl !== 'PART' && !(S.opts && S.opts.o && Object.keys(S.opts.o).length) && u.kind !== 'worker') viol('REINF.entry', nme + ' entra en ' + hexNm(h) + ' controlado por el enemigo (20.4)');
+          const CITYH = { MOSCOW: 'R9', KURSK: 'X13', MURM: 'C1', STALINO: 'FF16', SEVASTOPOL: 'JJ23', ROSTOV: 'II14', STALINGRAD: 'II7', WAR: 'L26', BUC: 'BB31', BERLIN: 'E31', LAP: null, HUNG: 'T33' };
+          const south = H[h].l.match(/^QQ(\d+)$/) && +H[h].l.slice(2) >= 5 && +H[h].l.slice(2) <= 16;
+          if (sd === 'A') { if (!['UKR', 'VLASOV', 'PART', 'WORK'].includes(pl) && !(CITYH[pl] && H[h].l === CITYH[pl]) && !MWEST.has(h) && !PORTSET.has(h) && !(pl === 'LAP' && RAIL[h].length)) viol('REINF.entry', nme + ' (' + (pl || 'margen') + ') entra en ' + hexNm(h) + ': ni su ciudad ni el margen occidental (20.2, 20.4, 20.5)'); }
+          else if (!['WORK', 'PART'].includes(pl) && !(CITYH[pl] && H[h].l === CITYH[pl]) && !MEAST.has(h) && !south && !PORTSET.has(h) && !(pl === 'LAP' && RAIL[h].length)) viol('REINF.entry', nme + ' (' + (pl || 'margen') + ') entra en ' + hexNm(h) + ': ni su ciudad ni el margen oriental/meridional (20.2, 20.4, 20.5)');
+          if (south && sd === 'S') { FLOW.south = FLOW.south || {}; const k = 'R' + CUR.g + '|' + S.turn; FLOW.south[k] = (FLOW.south[k] || 0) + 1; if (FLOW.south[k] > 1) viol('REINF.south', 'más de un refuerzo soviético por el margen meridional en el turno ' + S.turn + ' (20.5)'); }
+          if (S.imp === 2 && plain) { const ez = zoc(S, sd === 'A' ? 'S' : 'A', occ(S), true); if (ez.has(h)) FLOW.frozen = (FLOW.frozen || new Set()).add(id + '|' + S.turn); } } 
+}
 function watchFlow(S) {
   if (S !== MAIN) return;
   if (S.ctrl[LAB.C1] === 1) FLOW.arkMax = 0;
   { const wn = Object.keys(S.u).filter(i => U(i).kind === 'worker' && (S.u[i].st === 'map' || (S.u[i].st === 'arr' && U(i).turn <= S.turn))).reduce((a, i) => a + U(i).cf, 0); FLOW.maxW = FLOW.maxW || {}; const k = CUR.g + '|' + S.turn; FLOW.maxW[k] = Math.max(FLOW.maxW[k] || 0, wn); }
   const plain = !(S.opts && S.opts.o && Object.keys(S.opts.o).length); const first = !FLOW.init; FLOW.init = true; const t = S.turn;
   const rk = S.turn + '|' + S.imp;
+  { const lg = S.log || []; const li = FLOW.lastLog ? lg.lastIndexOf(FLOW.lastLog) : -1; FLOW.logN = li + 1; // 23: motorización y registro de eventos
+    for (const e of lg.slice(FLOW.logN)) { const n6 = e.m && e.m.match(/^Refuerzo en el norte \(regla 20\.6\): (.+) llega a (\S+)$/); if (n6) { cov('REINF.north'); const id6 = Object.keys(S.u).find(i => U(i).name === n6[1] && U(i).turn !== undefined), h6 = LAB[n6[2]]; if (id6 !== undefined && h6 !== undefined) { const sd6 = U(id6).side;
+        if (!/^A\d+$/.test(H[h6].l) || !LAND[h6] || !RAIL[h6].length) viol('REINF.north', n6[1] + ' llega a ' + n6[2] + ', que no es un hexágono con ferrocarril del margen septentrional (20.6)');
+        if (Object.keys(S.u).some(i => i !== id6 && onMap(S, i) && S.u[i].h === h6 && U(i).side !== sd6)) viol('REINF.north', n6[1] + ' llega a ' + n6[2] + ' ocupado por el enemigo (20.6)');
+        const trig = sd6 === 'S' ? S.ctrl[LAB.B14] === 2 : S.ctrl[LAB.C1] === 1; if (!trig && !(S.opts && S.opts.o && Object.keys(S.opts.o).length) && sd6 === 'A') viol('REINF.north', n6[1] + ' llega sin que el Eje controle Arcángel (20.6)');
+        if (sd6 === 'S' && !trig && !(S.opts && S.opts.o && Object.keys(S.opts.o).length)) viol('REINF.north', n6[1] + ' llega sin que los soviéticos controlen Helsinki (20.6)'); } }
+      if (e.m && e.m.indexOf('La Stavka es reemplazada') === 0 && S === MAIN) { cov('REPL.stavka'); FLOW.stav = FLOW.stav || {}; const yk = CUR.g + '|' + (1941 + Math.floor((e.k + 1) / 6));
+        if (e.k % 6 !== 5) viol('REPL.stavka', 'la Stavka se reemplaza en el turno ' + e.k + ' (solo ENE-FEB, 22.8)'); if (e.i !== 2) viol('REPL.stavka', 'la Stavka se reemplaza en el impulso ' + e.i + ' (22.8: segundo)'); if (e.s !== 'S') viol('REPL.stavka', 'reemplazo de la Stavka en turno del Eje (22.8)');
+        if (FLOW.stav[yk]) viol('REPL.stavka', 'la Stavka se reemplaza dos veces en el mismo año (22.8)'); FLOW.stav[yk] = 1; if (S.ctrl[LAB.R9] === 1) viol('REPL.stavka', 'la Stavka se reemplaza con Moscú controlado por el Eje (22.8)'); }
+      const rp = e.m && e.m.match(/^Reemplazo: (.+) entra en (.+)$/); if (rp && S === MAIN && rp[1] !== 'Stavka') { cov('REPL.entry'); { const i0 = Object.keys(S.u).find(i => U(i).name === rp[1] && U(i).side === e.s); if (i0 !== undefined) { FLOW.replSeen = FLOW.replSeen || {}; FLOW.replSeen[i0] = 1; } } const sd = e.s, nm = rp[1], idr = Object.keys(S.u).find(i => U(i).name === nm && U(i).side === sd), tt = e.k, rk2 = CUR.g + '|' + tt + '|' + sd;
+        if (idr !== undefined) { const ur = U(idr), lbm = rp[2].match(/\(([A-Z]+\d+)\)$/) || rp[2].match(/^([A-Z]+\d+)$/), hr = lbm ? LAB[lbm[1]] : S.u[idr].h; FLOW.R = FLOW.R || {}; const R = FLOW.R[rk2] = FLOW.R[rk2] || { pz: 0, inf: 0, inf5: 0, inf45: 0, mtn: 0, mot: 0, nat: {}, cities: {}, n: 0 }; R.n++;
+          const isCG = ur.kind === 'hq' || ur.kind === 'leader', isSSLW = ur.nat === 'SS' || ur.nat === 'LW';
+          if (sd === 'A') { if (isCG ? e.i !== 2 : e.i !== 1) viol('REPL.imp', nm + ' entra como reemplazo en el impulso ' + e.i + ' (21.2: CG en el 2.º, el resto en el 1.º)');
+            if (!isCG && !isSSLW && ur.nat === 'GE' && !(S.opts && S.opts.o && Object.keys(S.opts.o).length)) { if (ur.kind === 'armor') R.pz++; else if (ur.kind === 'mech') R.mot++; else if (ur.kind === 'mtn') R.mtn++; else if (ur.kind === 'inf') { R.inf++; if (ur.cf === 5) R.inf5++; if (ur.cf >= 4) R.inf45++; }
+              let oil = 0; for (const hh of H) if (hh.oil && S.ctrl[LAB[hh.l]] === 1) oil++;
+              const slackSub = Math.max(0, oil - R.pz) + Math.max(0, 1 - R.mtn) + Math.max(0, 1 - R.mot) + Math.max(0, 3 - R.inf);
+              if (R.pz > oil) viol('REPL.pz', 'más Panzerkorps de reemplazo (' + R.pz + ') que yacimientos controlados (' + oil + ') (21.4)');
+              if (R.mtn > 1 + 0) viol('REPL.class', 'más de un cuerpo de montaña alemán de reemplazo (21.4)');
+              if (R.mot > 1) viol('REPL.class', 'más de un cuerpo motorizado alemán de reemplazo (21.4)');
+              if (R.inf5 > 1 || R.inf45 > 2 || R.inf > 3 + Math.max(0, oil - R.pz) + Math.max(0, 1 - R.mtn) + Math.max(0, 1 - R.mot)) viol('REPL.class', 'demasiados cuerpos de infantería alemanes de reemplazo: ' + R.inf + ' (5-4: ' + R.inf5 + ', ≥4-4: ' + R.inf45 + ') (21.4, 21.6)'); }
+            if (['FN', 'IT', 'RM', 'HU'].includes(ur.nat)) { R.nat[ur.nat] = (R.nat[ur.nat] || 0) + 1; if (R.nat[ur.nat] > 1) viol('REPL.ally', 'más de una unidad ' + ur.nat + ' de reemplazo (21.4)'); if (ur.nat === 'IT' && (tt === 13 || tt === 19)) viol('REPL.ally', 'reemplazo italiano en ' + (tt === 13 ? 1943 : 1944) + ' (21.5)'); if (ur.nat === 'FN' && hr !== LAB.B14) viol('REPL.ally', 'unidad finlandesa de reemplazo en ' + hexNm(hr) + ' y no en Helsinki (21.1)'); }
+            if (!['GE', 'SS', 'LW', 'FN', 'IT', 'RM', 'HU'].includes(ur.nat)) viol('REPL.class', nm + ' (' + ur.nat + ') no puede volver como reemplazo del Eje (21.4)'); }
+          else { { if (e.i !== 1) viol('REPL.imp', nm + ' entra como reemplazo soviético en el impulso ' + e.i + ' (22.6)');
+              const lb = H[hr].l, south = /^QQ\d+$/.test(lb) && +lb.slice(2) >= 5 && +lb.slice(2) <= 16, wk = Object.keys(S.u).some(i => U(i).kind === 'worker' && (S.u[i].st === 'map' || S.u[i].st === 'arr') && S.u[i].h === hr);
+              if (south) { FLOW.south = FLOW.south || {}; const k = 'P' + CUR.g + '|' + tt; FLOW.south[k] = (FLOW.south[k] || 0) + 1; if (FLOW.south[k] > 1) viol('REINF.south', 'más de un reemplazo soviético por el margen meridional en el turno ' + tt + ' (22.6)'); }
+              else if (wk) { R.cities[hr] = (R.cities[hr] || 0) + 1; if (R.cities[hr] > 1) viol('REPL.city', 'más de un reemplazo soviético en ' + hexNm(hr) + ' en el turno ' + tt + ' (22.6)'); }
+              else if (!MEAST.has(hr)) viol('REPL.entry', nm + ' entra como reemplazo en ' + hexNm(hr) + ': ni margen oriental/meridional ni ciudad con UT (22.6)'); } } } }
+      const m = e.m && e.m.match(/^(\d+ Mot) sustituye a (.+) \(motorización/); if (!m) continue; cov('MOT');
+      const WANT = { '11 Mot': 4, '26 Mot': 3, '29 Mot': 3, '43 Mot': 5 }, need = WANT[m[1]]; const y = Object.keys(S.u).find(i => U(i).name === m[2] && U(i).side === 'A' && U(i).nat === 'GE'), mt = Object.keys(S.u).find(i => U(i).name === m[1]);
+      if (S.turn !== 14 && S.turn !== 16) viol('MOT.turn', m[1] + ' sustituye a ' + m[2] + ' en el turno ' + S.turn + ' (solo JUL-AGO y NOV-DIC 1943, 23.1)');
+      if (!y) { viol('MOT.unit', m[2] + ' no es una unidad alemana (23.1)'); continue; }
+      if (!(U(y).kind === 'inf' && U(y).name.endsWith('Cp'))) viol('MOT.unit', m[2] + ' no es un cuerpo de infantería alemán (23.1)');
+      if (need && U(y).cf < need) viol('MOT.cf', m[1] + ' sustituye a ' + m[2] + ' con factor ' + U(y).cf + ' < ' + need + ' (23.1.x)');
+      if (need && U(y).cf > need) { const sameCf = Object.keys(S.u).some(i => i !== y && U(i).side === 'A' && U(i).nat === 'GE' && U(i).kind === 'inf' && U(i).name.endsWith('Cp') && U(i).cf === need && S.u[i].st === 'map'); if (sameCf) viol('MOT.cf', m[1] + ' sustituye a ' + m[2] + ' (factor ' + U(y).cf + ') habiendo cuerpos de factor ' + need + ' en el mapa (23.2)'); }
+      if (FLOW.lastH && FLOW.lastH[y] !== undefined && S.u[mt].h !== FLOW.lastH[y]) viol('MOT.hex', m[1] + ' aparece en ' + hexNm(S.u[mt].h) + ' y no en el hexágono de ' + m[2] + ' (23.1)');
+      if (S.u[y].st === 'map') viol('MOT.elim', m[2] + ' no queda eliminado tras ser sustituido (23.1)'); }
+    FLOW.lastLog = lg[lg.length - 1] || FLOW.lastLog; }
+  FLOW.arrChk = FLOW.arrChk || {};
+  if (!first) for (const id in S.u) { const q = S.u[id]; if (q.st === 'arr' && q.h >= 0 && !FLOW.arrChk[id] && !FLOW.seen[id]) { FLOW.arrChk[id] = 1; entryChk(S, id, U(id), q, plain); } }
   for (const id in S.u) { const u = U(id), q = S.u[id], now = q.st === 'map' && q.h >= 0, was = FLOW.on[id];
     if (first) { FLOW.on[id] = now; if (now) FLOW.seen[id] = 1; continue; }
     if (now && !was) {
       if (!FLOW.seen[id]) { // primera aparición = refuerzo (20)
         cov('FLOW.reinf'); FLOW.seen[id] = 1;
+        entryChk(S, id, u, q, plain);
         if (u.turn !== undefined && plain && !(S.opts && S.opts.scen && S.opts.scen !== 'full' && u.turn < ({ estalla: 1, barb: 1, fb: 7, zit: 13, bag: 19 }[S.opts.scen] || 1)) && (S.turn < u.turn || (S.turn === u.turn && S.imp < (u.month || 1)))) viol('REINF.early', U(id).name + ' entra en el turno ' + S.turn + ' imp ' + S.imp + ' pero llega en el turno ' + u.turn + ' mes ' + (u.month || 1) + ' (20)');
       } else if (FLOW.died[id] && plain) { // reaparición = reemplazo (21/22)
         cov('FLOW.repl'); const k = t + '|' + u.side; FLOW.rep[k] = FLOW.rep[k] || { cf: 0, armor: 0, guard: 0, ids: [] }; const r = FLOW.rep[k]; r.cf += u.cf; if (u.kind === 'armor') r.armor++; if (u.gd && (u.kind === 'inf' || u.kind === 'cav')) r.guard++; r.ids.push(id);
@@ -351,7 +407,7 @@ function watchFlow(S) {
           if (S.imp !== 1 && u.kind !== 'hq') viol('REPL.sovImp', U(id).name + ' reemplazo soviético fuera del primer impulso (22.6)'); }
       } else cov('FLOW.other'); }
     if (!now && was) { if (q.st === 'surr') FLOW.surr[id] = 1; if (q.st === 'pool' || q.st === 'surr') FLOW.died[id] = 1; }
-    FLOW.on[id] = now; }
+    FLOW.on[id] = now; if (now) { FLOW.lastH = FLOW.lastH || {}; FLOW.lastH[id] = q.h; } }
   // 19.3 partisanos: tras el movimiento del Eje, ninguno en ZC del Eje ni a ≤5 hexágonos de las SS
   const OCC = occ(S);
   if (plain) { const ss = Object.keys(S.u).filter(i => onMap(S, i) && U(i).nat === 'SS' && U(i).side === 'A').map(i => S.u[i].h), zA = zoc(S, 'A', OCC, true);
@@ -387,6 +443,7 @@ T.paraOpts = function (S, id) {
 
 // ---------- transporte marítimo (10)
 const PORTS = { b: ['F17', 'D15', 'B14', 'E10'], s: ['DD24', 'JJ23', 'II14'] }; // 10.4 / 10.5
+for (const z in PORTS) for (const l of PORTS[z]) PORTSET.add(LAB[l]);
 const WATER = (() => { const comp = new Array(N).fill(-1); let c = 0; for (let i = 0; i < N; i++) { if (LAND[i] || H[i].off || comp[i] >= 0) continue; const st = [i]; comp[i] = c; while (st.length) { const h = st.pop(); for (const x of NB[h]) if (!LAND[x] && !H[x].off && comp[x] < 0) { comp[x] = c; st.push(x); } } c++; } const zone = {}; for (const k of ['b', 's']) for (const l of PORTS[k]) for (const x of NB[LAB[l]]) if (!LAND[x]) zone[comp[x]] = k; return { comp, zone }; })();
 const coastZone = h => { if (h < 0 || !LAND[h]) return null; for (const x of NB[h]) if (!LAND[x] && WATER.zone[WATER.comp[x]]) return WATER.zone[WATER.comp[x]]; return null; };
 const SEAC = {}; 
@@ -519,6 +576,43 @@ function staticChecks() {
       const uid = DATA.units.find(u => u.side === sd && u.kind === 'inf').id; S7.u[uid].st = 'map'; S7.u[uid].h = ports[0]; S7.side = sd; T.rebuild(S7); const dst = ports[1]; cov('S.SEA');
       const got = T.seaOdds(S7, uid, dst); const nc = ports.filter(p => S7.ctrl[p] === my).length; const want = (zone === 'b' ? 2 : 3) + nc - (zone === 'b' && sd === 'S' ? 2 : 0);
       if (got.kind === 'xfer' && got.lim !== want) viol('S.SEA', 'lado ' + sd + ' zona ' + zone + ' con ' + nc + ' puertos: motor ≤' + got.lim + ' oráculo ≤' + want); } }
+
+  // reemplazos del Eje 21.2–21.6 con reserva completa: cantidades exactas según yacimientos y turno
+  { const OIL = H.map((h, i) => i).filter(i => H[i].oil); for (const t of [7, 13, 19]) for (let no = 0; no <= OIL.length; no++) { const S8 = T.newGame({ seed: 4, scen: 'full', bid: 0 }); for (const i in S8.u) { const un = U(i); if (un.side === 'A' && un.kind !== 'leader' && !un.gb) { S8.u[i].st = 'pool'; S8.u[i].h = -1; } }
+      S8.turn = t; S8.side = 'A'; S8.imp = 1; S8.phase = 'move'; OIL.forEach((h, k) => S8.ctrl[h] = k < no ? 1 : 2); T.rebuild(S8); T.axisRepl(S8); cov('S.REPL');
+      const pk = Object.keys(S8.u).filter(i => S8.u[i].st === 'arr' && S8.u[i].repl && U(i).side === 'A'); const cnt = f => pk.filter(i => f(U(i))).length;
+      const pz = cnt(u => u.nat === 'GE' && u.kind === 'armor'), mtn = cnt(u => u.nat === 'GE' && u.kind === 'mtn'), mot = cnt(u => u.nat === 'GE' && u.kind === 'mech'), inf = cnt(u => u.nat === 'GE' && u.kind === 'inf'), ss = cnt(u => u.nat === 'SS'), lw = cnt(u => u.nat === 'LW'), hq = cnt(u => u.kind === 'hq');
+      const tot = k => Object.keys(S8.u).filter(i => U(i).side === 'A' && U(i).nat === k && !U(i).gb).length;
+      const bad = (w, g) => { if (g !== w) viol('S.REPL', 'turno ' + t + ' con ' + no + ' yacimientos: ' + w.toString() + ' esperado vs ' + g + ' motor'); };
+      if (pz !== no) viol('S.REPL', 'T' + t + ' con ' + no + ' yacimientos: ' + pz + ' Panzerkorps de reemplazo (esperados ' + no + ', 21.4)');
+      if (mtn !== 1) viol('S.REPL', 'T' + t + ': ' + mtn + ' cuerpos de montaña de reemplazo (esperado 1, 21.4)');
+      if (mot !== 1) viol('S.REPL', 'T' + t + ': ' + mot + ' cuerpos motorizados de reemplazo (esperado 1, 21.4)');
+      if (inf !== 3) viol('S.REPL', 'T' + t + ': ' + inf + ' cuerpos de infantería alemanes de reemplazo (esperado 3: 3-4, 4-4 y 5-4, 21.4)');
+      for (const cf of [3, 4, 5]) if (pk.filter(i => U(i).nat === 'GE' && U(i).kind === 'inf' && U(i).cf === cf).length !== 1) viol('S.REPL', 'T' + t + ': infantería alemana ' + cf + '-4 de reemplazo ≠ 1 (21.4)');
+      const ssAll = Object.keys(S8.u).filter(i => U(i).nat === 'SS' && !U(i).gb).length; if (ss < 1 || cnt(u => u.nat === 'SS') > ssAll) viol('S.REPL', 'T' + t + ': SS de reemplazo ' + ss + ' (todas las unidades SS disponibles, 21.4)');
+      if (hq < 1) viol('S.REPL', 'T' + t + ': ningún CG entra como reemplazo (21.4)');
+      for (const nat of ['FN', 'IT', 'RM', 'HU']) { const g = cnt(u => u.nat === nat), w = (nat === 'IT' && t > 7) ? 0 : 1; if (g !== w) viol('S.REPL', 'T' + t + ': ' + g + ' unidades ' + nat + ' de reemplazo (esperado ' + w + ', 21.4/21.5)'); } } }
+
+  // motorización 23.1/23.2 con infantería alemana de todos los factores en el mapa
+  { const GEI = DATA.units.filter(u => u.side === 'A' && u.nat === 'GE' && u.kind === 'inf' && /Cp$/.test(u.name) && !u.gb && !u.arty);
+    const cases = [[14, [2, 3, 4, 5], { '11 Mot': 4, '26 Mot': 3 }], [16, [2, 3, 4, 5], { '29 Mot': 3, '43 Mot': 5 }], [14, [2, 5], { '11 Mot': 5, '26 Mot': null }], [14, [3], { '26 Mot': 3 }], [16, [2, 4], { '29 Mot': 4, '43 Mot': null }]];
+    for (const [t, cfs, want] of cases) { const S9 = T.newGame({ seed: 5, scen: 'full', bid: 0 }); for (const i in S9.u) { const un = U(i); if (un.side === 'A' && (un.kind === 'inf' || un.kind === 'mech') && un.nat === 'GE') { S9.u[i].st = 'pool'; S9.u[i].h = -1; } }
+      const pick = {}; cfs.forEach((cf, k) => { const un = GEI.find(u => u.cf === cf && !Object.values(pick).includes(u.id)); if (un) { pick[cf] = un.id; S9.u[un.id].st = 'map'; S9.u[un.id].h = LAB['Q' + (10 + k)] !== undefined ? LAB['Q' + (10 + k)] : LAB['R' + (12 + k)]; } });
+      S9.turn = t; S9.side = 'A'; S9.imp = 1; S9.phase = 'move'; for (const id of ['A076', 'A077', 'A079', 'A080']) { if (DATA.units.find(u => u.id === id).turn === t) { S9.u[id].st = 'arr'; S9.u[id].h = -1; } }
+      T.rebuild(S9); S9.log = []; T.axisSpecial(S9); cov('S.MOT'); const done = {}; for (const e of S9.log) { const m = e.m.match(/^(\d+ Mot) sustituye a (.+) \(motor/); if (m) done[m[1]] = m[2]; }
+      for (const mot in want) { const w = want[mot]; const got = done[mot]; const gcf = got ? DATA.units.find(u => u.name === got && u.side === 'A').cf : null;
+        if (w === null) { if (got) viol('S.MOT', 'T' + t + ' con factores ' + cfs + ': ' + mot + ' sustituye a ' + got + ' y no hay unidad de mayor factor (23.2: queda en reemplazos)'); } else if (gcf !== w) viol('S.MOT', 'T' + t + ' con factores ' + cfs + ': ' + mot + ' sustituye a factor ' + gcf + ' (esperado ' + w + ', 23.1/23.2)'); } } }
+
+  // alcance en bosque/montaña/pantano (14.x, TCM) por tipo de unidad, sin ZC enemigas
+  { const woods = H.map((h, i) => i).filter(i => LAND[i] && H[i].t === 1 && NB[i].filter(n => LAND[n] && H[n].t === 0).length >= 2).slice(0, 12);
+    for (const kind of ['inf', 'mtn', 'para', 'lw', 'armor', 'mech', 'cav']) for (const sd of ['A', 'S']) { const un = DATA.units.find(u => u.side === sd && u.kind === kind && !u.gb && !u.arty); if (!un) continue;
+      for (const w of woods.slice(0, 4)) { const S10 = T.newGame({ seed: 6, scen: 'full', bid: 0 }); for (const i in S10.u) { S10.u[i].st = 'pool'; S10.u[i].h = -1; } const st = NB[w].find(n => LAND[n] && H[n].t === 0); S10.u[un.id].st = 'map'; S10.u[un.id].h = st; S10.side = sd; S10.imp = 1; S10.phase = 'move'; S10.wx = 'C'; T.rebuild(S10); cov('S.REACH');
+        const me = new Set(myReach(S10, un.id, occ(S10)).keys()), en = new Set(T.reach(S10, un.id).keys());
+        for (const h of en) if (h !== st && !me.has(h)) { viol('S.REACH', un.name + ' (' + kind + ') alcanza ' + hexNm(h) + ' según el motor y no el oráculo (desde ' + hexNm(st) + ', bosque ' + hexNm(w) + ')'); break; }
+        for (const h of me) if (h !== st && !en.has(h)) { viol('S.REACH', un.name + ' (' + kind + ') debería alcanzar ' + hexNm(h) + ' (desde ' + hexNm(st) + ')'); break; } } } }
+  // invasión anfibia del Eje: no antes de JUL-AGO 1941 (10.6)
+  { for (const t of [1, 2]) { const S11 = T.newGame({ seed: 8, scen: 'full', bid: 0 }); for (const i in S11.u) { S11.u[i].st = 'pool'; S11.u[i].h = -1; } const un = DATA.units.find(u => u.side === 'A' && u.kind === 'inf' && u.nat === 'GE'); S11.u[un.id].st = 'map'; S11.u[un.id].h = LAB.DD24; S11.ctrl[LAB.DD24] = 1; S11.turn = t; S11.side = 'A'; S11.imp = 1; S11.phase = 'move'; T.rebuild(S11); cov('S.INV');
+      const opts = T.seaOpts ? T.seaOpts(S11, un.id, 'map') : null; if (opts) { const inv = [...opts.values()].includes('inv'); if (t === 1 && inv) viol('S.INV', 'el Eje puede invadir en el turno 1 (10.6: no antes de JUL-AGO 1941)'); if (t === 2 && !inv) viol('S.INV', 'el Eje no puede invadir en el turno 2 desde un puerto propio (10.6)'); } } }
   // línea de suministro general 17.2: longitud 8 (4 con nieve) a una ciudad propia, sin ferrocarril ni ZC
   for (const sd of ['S', 'A']) for (const wx of ['C', 'N']) {
     const S2 = T.newGame({ seed: 5, scen: 'full', bid: 0 }); S2.wx = wx; for (const i in S2.u) { S2.u[i].st = 'pool'; S2.u[i].h = -1; }
@@ -549,7 +643,7 @@ const LIMITS = [
   'EFECTOS DE COMBATE: se verifican bajas por resultado (AE/A1/AR/C/EX/D1/DR/DE/DS), distancia de retirada ≤2, no ZC, no agua, bosque (14.2) y apilamiento; NO se verifica qué unidad concreta elige el defensor/atacante para las bajas (13.x «a elección») ni la retirada «hacia adelante».',
   'ARTILLERÍA (26.5) y opciones/variantes (cap. 26–28): ninguna auditada (se corre sin opciones). Las comprobaciones de movimiento/ferrocarril se desactivan si hay S.opts.o.',
   'TRANSPORTE MARÍTIMO: auditados dado/límite/puertos/zonas/invasiones (10.1–10.7); NO la corrección de las rutas puerto→puerto concretas ni la regla 13.8 (combate tras invasión) ni el estrecho de Kerch al atacar.',
-  'REFUERZOS/REEMPLAZOS: auditados turno/impulso de llegada (20), turnos y límites de reemplazo (21.2, 21.3, 22.2, 22.5–22.7, cota de PR); NO las ciudades/márgenes de entrada (20.2–20.5), reemplazos concretos permitidos (21.4–21.6), refuerzos especiales (20.6–20.8), RUFM, motorización (23), CG/líderes (11.3), conversión ferroviaria/TF (9.4) ni el control de hexágonos (17.2.1: se usa S.ctrl/S.axr como dato).',
+  'REFUERZOS/REEMPLAZOS/MOTORIZACIÓN: auditados turno/impulso de llegada (20), hexágono de entrada: ciudad o margen oriental/occidental/meridional y Laponia (20.2–20.6), reemplazos del Eje (21.1–21.6: cantidades exactas con reserva completa, turnos, impulso, aliados, Italia 21.5) y soviéticos (22.1–22.8), motorización (23.1/23.2). NO auditados: apilamiento al entrar (20.4), restricción del 2.º impulso en ZC (20.3), guarniciones búlgara/Varsovia (20.7/20.8), RUFM (20.1), abandono del frente (20.9) y embolsamientos fuera del mapa (20.10). La elección del cuerpo sustituido en la motorización (23.1) y del hexágono de Laponia (20.6) la hace el motor, no el jugador: pendiente de implementar como decisión del jugador.',
   'PARACAIDISTAS Y PARTISANOS: auditados lanzamiento (18.1, 18.3) y colocación/retirada de partisanos (19.1, 19.3); NO 19.2 (ZC de partisanos en ferrocarril/retirada) ni 19.4.',
   'VICTORIA: Berlín/Moscú+Stalin/desenlace repentino/duración de escenarios auditados; NO la puntuación por PV con línea inicial (27.x «Fall Blau», «Zitadelle»), ni 25.1.1(3)/25.1.2(2) (factores salidos por un margen, 20.10).',
   'INTERPRETACIÓN: en 25.2 «cualquier jugador» se lee simétricamente (el soviético también gana por desenlace repentino si controla todos los objetivos del año).',

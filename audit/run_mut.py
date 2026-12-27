@@ -21,6 +21,10 @@ MUTS={
  'M16_SEABALT':("if (sea === 'b' && sd === 'S') lim -= 2;","/*mut*/"),
  'M17_PARTSS':("!ez[i] && !ss.some(x => T.dist(x, i) <= 5));","!ez[i] && !ss.some(x => T.dist(x, i) <= 3));"),
  'M18_PARADROP':("T.dist(org, k) <= 8 && !ez[k]","T.dist(org, k) <= 9 && !ez[k]"),
+ 'M21_EASTEXTRA':("filter(i => T.EAST[i] && LAND[i]).concat(S.s","filter(i => T.EAST[i] && LAND[i]).concat([LAB.CC4]).concat(S.s"),
+ 'M22_MOTCF':("A077: 3, A079: 3","A077: 2, A079: 3"),
+ 'M23_REPLOIL':("S.ctrl[h] === 1 && !(T.neutralOn(S) && T.romSet().has(h))) oil++;","S.ctrl[h] === 1 && !(T.neutralOn(S) && T.romSet().has(h))) oil += 2;"),
+ 'M24_REPLCITY':("S._occ[i].some(x => U(x).kind === 'worker') && !rb.cities[i]);","S._occ[i].some(x => U(x).kind === 'worker'));"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }
