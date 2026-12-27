@@ -1695,7 +1695,7 @@
     while (fr.length) { const nx = []; for (const h of fr) for (const n of RAILN[h]) if (!ok[n] && pass(n)) { ok[n] = 1; nx.push(n); } fr = nx; }
     return ok;
   }
-  T.railClean = railClean;
+  T.railClean = railClean; T.railConvert = (S, sd) => railConvert(S, sd);
   function axisConnected(S, skip) { // hexes axr conectados por ferrocarril propio a una fuente del Eje (ciudad controlada o margen occidental)
     const seen = new Uint8Array(N); let fr = [];
     for (let h = 0; h < N; h++) if (S.axr[h] === 1 && !skip.has(h) && ((CITY[h] && S.ctrl[h] === 1) || T.ownMargin('A', h))) { seen[h] = 1; fr.push(h); }

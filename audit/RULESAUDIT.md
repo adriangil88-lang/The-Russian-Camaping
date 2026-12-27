@@ -60,3 +60,5 @@ Ver el array `LIMITS` de `audit/oracle2.js` (L1–L12): datos del mapa (terreno,
 - Cubiertos también: RUFM 20.1 (S.RUFM: qué hexágonos permiten pasar al RUFM y sin ferrocarril gratuito al salir; M39–M40), VA 16.2/16.3 (S.VA16: la VA del 1.er impulso no ataca y se rinde si nadie ataca a los adyacentes; M41) y PV 27.1.2 con línea inicial (VIC.PV: puntuación final, umbrales −1/4/4/−6 y victoria; M42–M43). 43/43 mutaciones detectadas. Límite que queda: la línea inicial (conjunto 'west') sale de data.json, no recalculada desde la hoja de escenario; los PV extra de «Estalla la tormenta» (Stavka/Stalin/CG/Hitler) usan S.vpx del motor.
 
 - PV extra de «Estalla la tormenta» (27.2.1) recalculados por el oráculo desde las eliminaciones observadas (Stavka/Stalin +1, CG/Hitler −1); M44 detectada (44/44). El combate forzado (T.autoForced) sí pasa por el gancho de ataque (ATT.forced): límite L4 reescrito.
+
+- Partisanos 19.2 completado: la conversión ferroviaria del oráculo ya cuenta la ZC del partisano en su hexágono (S.PART2); M45 (partisanos con ZC completa) detectada (45/45). Se exporta T.railConvert para la prueba.

@@ -45,6 +45,7 @@ MUTS={
  'M42_VPSEC':("CITY[h] === 2 ? 2 : CITY[h] === 1 ? 1 : 0;","CITY[h] === 2 ? 2 : CITY[h] === 1 ? 2 : 0;"),
  'M43_VPZIT':("vp: -6,","vp: 60,"),
  'M44_VPXHQ':("S.vpx = (S.vpx || 0) - 1; }","S.vpx = (S.vpx || 0) + 1; }"),
+ 'M45_PARTZOC':("if (u.kind === 'partisan') part = true; else if (!noZoc(u)) any = true; }","if (u.kind === 'partisan') any = true; else if (!noZoc(u)) any = true; }"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }
