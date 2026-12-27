@@ -333,7 +333,7 @@ function myCombatSupplied(S, id, OCC) {
 
 // ---------- flujo de unidades: refuerzos (20), reemplazos (21, 22), paracaidistas (18), partisanos (19)
 const FLOW = { on: {}, seen: {}, died: {}, surr: {}, rep: {}, init: false };
-function flowReset() { FLOW.ret45 = 0; FLOW.maxW = {}; FLOW.arkMax = 1; FLOW.on = {}; FLOW.seen = {}; FLOW.died = {}; FLOW.surr = {}; FLOW.rep = {}; FLOW.init = false; }
+function flowReset() { FLOW.ret45 = 0; FLOW.maxW = {}; FLOW.arkMax = 1; FLOW.on = {}; FLOW.seen = {}; FLOW.died = {}; FLOW.surr = {}; FLOW.rep = {}; FLOW.arrT = {}; FLOW.init = false; }
 let MAIN = null;
 function entryChk(S, id, u, q, plain) {
         if (plain && !(S.opts && S.opts.scen && S.opts.scen !== 'full' && S.turn <= ({ estalla: 1, barb: 1, fb: 7, zit: 13, bag: 19 }[S.opts.scen] || 1)) && !S.log.slice(-8).some(l => l.m && l.m.indexOf('Refuerzo en el norte (regla 20.6): ' + U(id).name) === 0 || (FLOW.replSeen && FLOW.replSeen[id])) && !S.log.slice(-8).some(l => l.m && (l.m.indexOf(U(id).name + ' se lanza') === 0 || l.m.indexOf(U(id).name + ' sustituye a') === 0))) { cov('REINF.entry'); const h = q.h, sd = u.side, pl = u.place, nme = U(id).name, en = sd === 'A' ? 2 : 1;
@@ -356,7 +356,7 @@ function ctrlCheck(S) {
       const oc = (OC.get(h) || []).filter(i => U(i).kind !== 'partisan'); let c; if (oc.length) c = U(oc[0]).side === 'A' ? 1 : 2; else if (zA.has(h) && zS.has(h)) c = 0; else if (zA.has(h)) c = 1; else if (zS.has(h)) c = 2; else c = FLOW.CL[h]; if (c) FLOW.CL[h] = c;
       if (ctl) cov('CTRL'); if (ctl && S.ctrl[h] !== c && !(S.opts && S.opts.o && Object.keys(S.opts.o).length)) { if (bad++ < 2 && false) console.log('CTRLDBG', hexNm(h), [h, ...NB[h]].flatMap(x => (OC.get(x) || []).map(i => hexNm(x) + ':' + U(i).name + ':' + U(i).kind + ':' + U(i).side)).join(' | '), 'za', zA.has(h), 'zs', zS.has(h), 'ENG', [h, ...NB[h]].flatMap(x => (S._occ[x] || []).map(i => hexNm(x) + ':' + U(i).name + ':' + S.u[i].st)).join(',')); if (bad++ < 2 && process.env.DBGR) console.log('CTRLDBG', hexNm(h), 'engA', T.zoc(S, 'A', true)[h], 'engS', T.zoc(S, 'S', true)[h], 'mineA', zA.has(h), 'mineS', zS.has(h), 'ctrl', S.ctrl[h], 'cl', S.cl && S.cl[h], 'occ', S._occ[h].length); if (bad++ < 2) viol('CTRL', 'control de ' + hexNm(h) + (H[h].name ? ' (' + H[h].name + ')' : '') + ': motor ' + S.ctrl[h] + ' oráculo ' + c + ' (17.2.1)'); } } }
 }
-const origUpdCtl = T.updateControl; T.updateControl = function (S) { const r = origUpdCtl.apply(T, arguments); try { ctrlCheck(S); } catch (e) { viol('CTRL.crash', String(e.stack).slice(0, 200)); } return r; };
+const origUpdCtl = T.updateControl; T.updateControl = function (S) { const r = origUpdCtl.apply(T, arguments); if (S.side === 'S') globalThis.__CS = { turn: S.turn, ctrl: S.ctrl.slice() }; try { ctrlCheck(S); } catch (e) { viol('CTRL.crash', String(e.stack).slice(0, 200)); } return r; };
 function watchFlow(S, ctl) {
   if (S !== MAIN) return;
   if (S.ctrl[LAB.C1] === 1) FLOW.arkMax = 0;
@@ -425,7 +425,7 @@ function watchFlow(S, ctl) {
         cov('FLOW.repl'); const k = t + '|' + u.side; FLOW.rep[k] = FLOW.rep[k] || { cf: 0, armor: 0, guard: 0, ids: [] }; const r = FLOW.rep[k]; r.cf += u.cf; if (u.kind === 'armor') r.armor++; if (u.gd && (u.kind === 'inf' || u.kind === 'cav')) r.guard++; r.ids.push(id);
         if (FLOW.surr[id]) viol('REPL.surrendered', U(id).name + ' volvió como reemplazo tras rendirse (21.3, 22.2)');
         if (u.kind === 'worker') viol('REPL.worker', 'una UT volvió como reemplazo (22.2)');
-        if (u.side === 'A' && t === 23 && u.kind === 'armor') { FLOW.ret45 = (FLOW.ret45 || 0) + 1; if (FLOW.ret45 > 2) viol('REPL.ret45', 'más de dos Panzerkorps regresan en ENE-FEB 1945 (20.9.2)'); } else if (u.side === 'A' && ![7, 13, 19].includes(t) && !u.nat.match(/FN/)) viol('REPL.axisTurn', U(id).name + ' vuelve como reemplazo del Eje en el turno ' + t + ' (solo MAY-JUN 1942/43/44, 21.2)');
+        if (u.side === 'A' && t === 23 && u.kind === 'armor') { FLOW.ret45 = (FLOW.ret45 || 0) + 1; if (FLOW.ret45 > 2) viol('REPL.ret45', 'más de dos Panzerkorps regresan en ENE-FEB 1945 (20.9.2)'); } else if (u.side === 'A' && ![7, 13, 19].includes((FLOW.arrT && FLOW.arrT[id]) || t) && !u.nat.match(/FN/)) (process.env.DBGR && console.log('AXT2', JSON.stringify(globalThis.__hg), 'AXT', id, JSON.stringify(S.log.slice(-12).map(e => e.m)), JSON.stringify(q)), 0) || viol('REPL.axisTurn', U(id).name + ' vuelve como reemplazo del Eje en el turno ' + t + ' (solo MAY-JUN 1942/43/44, 21.2)');
         if (u.side === 'A' && S.imp !== (u.kind === 'hq' ? 2 : 1) && ![7, 13, 19].includes(t) === false) viol('REPL.axisImp', U(id).name + ' reemplazo del Eje en impulso ' + S.imp + ' (21.2: CG en el 2.º, el resto en el 1.º)');
         if (u.side === 'S') { const lim = t >= 17 ? 2 : 1; const W = FLOW.maxW[CUR.g + '|' + S.turn] * (t >= 13 ? 2 : 1); const arc = (t >= 5 && S.ctrl[LAB.C1] !== 1 || t >= 5 && FLOW.arkMax) ? 6 + (t >= 11 && t <= 22 ? 1 : 0) : 0; const rr = r.ids.filter(i => U(i).kind !== 'hq').reduce((a, i) => a + U(i).cf * 1, 0);
           if (process.env.DBGPR && rr > W + arc) console.log('DBGPR T', t, 'rr', rr, 'W', W, 'arc', arc, 'ids', r.ids.map(i => U(i).name + ':' + U(i).cf).join(','), 'workers', Object.keys(S.u).filter(i => U(i).kind === 'worker').map(i => U(i).cf + S.u[i].st).join(','), 'rp', S.rp, S.rpAvail);
@@ -433,6 +433,8 @@ function watchFlow(S, ctl) {
           if (r.armor > lim) viol('REPL.armorLimit', 'más de ' + lim + ' blindados como reemplazo soviético en el turno ' + t + ' (22.5)'); if (r.guard > lim) viol('REPL.guardLimit', 'más de ' + lim + ' unidades de la Guardia (inf./cab.) como reemplazo soviético en el turno ' + t + ' (22.5)');
           if (S.imp !== 1 && u.kind !== 'hq') viol('REPL.sovImp', U(id).name + ' reemplazo soviético fuera del primer impulso (22.6)'); }
       } else cov('FLOW.other'); }
+    if (process.env.DBGR && id === 'A086' && (now !== was || q.st !== globalThis.__lst)) { console.log('HG', S.turn, S.imp, S.side, was, now, q.st, S.log.slice(-2).map(e => e.m).join(' / ')); globalThis.__lst = q.st; }
+    if (q.st === 'arr' && FLOW.died[id] && !(FLOW.arrT || (FLOW.arrT = {}))[id]) FLOW.arrT[id] = S.turn; else if (q.st !== 'arr' && FLOW.arrT) delete FLOW.arrT[id];
     if (!now && was) { if (q.st === 'surr') FLOW.surr[id] = 1; if (q.st === 'pool' || q.st === 'surr') FLOW.died[id] = 1; }
     FLOW.on[id] = now; if (now) { FLOW.lastH = FLOW.lastH || {}; FLOW.lastH[id] = q.h; } }
   // 19.3 partisanos: tras el movimiento del Eje, ninguno en ZC del Eje ni a ≤5 hexágonos de las SS
@@ -502,7 +504,8 @@ const GERN = ['Berlin', 'Posen', 'Konigsberg', 'Breslau'];
 const END_TURN = { full: 25, estalla: 5, barb: 10, fb: 14, zit: 18, bag: 25 }; // 27.x: MAY-JUN 1945 = T25 …
 function checkVictory(S, turn, plain) {
   cov('VIC'); const scen = (S.opts && S.opts.scen) || 'full'; const y = 1941 + Math.floor((turn + 1) / 6), mi = ((turn - 1) % 6 + 6) % 6;
-  const c = i => S.ctrl[i]; let expect = null; const why = [];
+  const CS = globalThis.__CS && globalThis.__CS.turn === turn ? globalThis.__CS.ctrl : S.ctrl; // 25.2.1: el control se mide al final del turno (antes del inicio del siguiente)
+  const c = i => CS[i]; let expect = null; const why = [];
   const berlin = byName('Berlin'), moscow = byName('Moscu');
   if (scen !== 'estalla') { if (c(berlin) === 2) { expect = 'S'; why.push('Berlín soviética (25.1.2)'); } if (S.u.S000 && S.u.S000.st !== 'map' && c(moscow) === 1) { expect = expect || 'A'; why.push('Moscú + Stalin eliminado (25.1.1)'); } }
   if ((scen === 'estalla' || scen === 'barb') && y === 1941 && turn <= 4 && c(moscow) === 1) { expect = 'A'; why.push('Moscú en 1941 (27.2/27.3)'); }
@@ -510,6 +513,7 @@ function checkVictory(S, turn, plain) {
     if (OBJN[y]) { const ob = OBJN[y].map(objIdx); if (ob.every(i => i >= 0 && c(i) === 1)) { expect = 'A'; why.push('objetivos ' + y + ' (25.2)'); } else if (ob.every(i => i >= 0 && c(i) === 2)) { expect = 'S'; why.push('objetivos ' + y + ' en manos soviéticas (25.2, "cualquier jugador": lectura simétrica del texto)'); } }
     else if (y === 1945) { const oils = H.map((h, i) => h.oil ? i : -1).filter(i => i >= 0), ger = GERN.map(byName); const sv = S.surr.FN && S.surr.RM && S.surr.HU && ger.some(i => c(i) === 2) && oils.every(i => c(i) === 2), ax = ger.every(i => c(i) === 1) && oils.some(i => c(i) === 1) && !S.surr.RM && !S.surr.HU; if (sv) { expect = 'S'; why.push('1945 soviético (25.2.5)'); } else if (ax) { expect = 'A'; why.push('1945 Eje (25.2.6)'); } }
   }
+  if (expect && (!S.over || S.over.w !== expect) && process.env.DBGR) console.log('VICDBG', turn, S.turn, S.side, (OBJN[y] || []).map(n => n + ':' + c(objIdx(n)) + ':' + H[objIdx(n)].name + ':' + T.LAB && Object.keys(T.LAB).find(k => T.LAB[k] === objIdx(n))).join(' '), T.OBJ[y].map(l => l + ':' + S.ctrl[T.LAB[l]]).join(' '));
   if (expect && (!S.over || S.over.w !== expect)) viol('VIC.missed', 'turno ' + turn + ' (' + scen + '): debía ganar ' + expect + ' por ' + why.join(', ') + ' y S.over=' + JSON.stringify(S.over && S.over.w));
   if (S.over && plain) { const endT = END_TURN[scen]; const reasonOK = expect || turn >= endT; if (!reasonOK && !/Siberia|20\.9|20\.10|compensar|claudicación/.test(S.over.why || '')) viol('VIC.early', 'partida terminada en turno ' + turn + ' sin causa del reglamento: ' + (S.over.why || '').slice(0, 100)); }
   if (turn >= END_TURN[scen] && !S.over) viol('VIC.noend', 'escenario ' + scen + ' no termina tras el turno ' + END_TURN[scen] + ' (27.x)');
@@ -676,6 +680,15 @@ function staticChecks() {
       if (S14.u[pick.id].st === 'map' || S14.u.A076.st !== 'map' || S14.u.A076.h !== LAB['R13']) viol('S.MOTCH', 'el 11.º Motorizado no sustituye al cuerpo elegido por el jugador (23.1)'); } }
   { const S15 = T.newGame({ seed: 5, scen: 'full', bid: 0, man: { A: 1 } }); S15.turn = 8; S15.side = 'A'; S15.imp = 1; S15.phase = 'move'; S15.ctrl[LAB.C1] = 1; T.rebuild(S15); S15.u.A084.st = 'oob'; cov('S.NORTHCH');
     T.northRein(S15); { const pend = T.arrPending(S15).includes('A084'); if (!pend) viol('S.NORTHCH', 'el humano no puede elegir el hexágono de entrada del 36.º Cuerpo de Montaña en Laponia (20.6: «por cualquier hexágono con ferrocarril del margen septentrional»)'); else { const hs = T.arrHexes(S15, 'A084'); if (!hs.length || hs.some(h => !/^A\d+$/.test(H[h].l) || !RAIL[h].length)) viol('S.NORTHCH', 'candidatos de Laponia inválidos'); } } }
+  // 20.9: el jugador humano elige qué Panzerkorps (SS primero) / cuerpos abandonan el frente
+  { const mk = () => { const S16 = T.newGame({ seed: 5, scen: 'full', bid: 0, man: { A: 1 } }); S16.turn = 19; S16.side = 'A'; S16.imp = 1; S16.phase = 'move'; for (const i in S16.u) { const un = U(i); if (un.side === 'A' && un.kind === 'armor' && S16.u[i].st === 'map') { S16.u[i].st = 'pool'; S16.u[i].h = -1; } } return S16; };
+    const arm = DATA.units.filter(u => u.side === 'A' && u.kind === 'armor' && !u.gb && !u.arty); const ss = arm.filter(u => u.nat === 'SS'), ge = arm.filter(u => u.nat === 'GE');
+    if (ss.length >= 2 && ge.length >= 2) { const S16 = mk(); [ss[0], ss[1], ss[2], ge[0], ge[1]].forEach((u, k) => { S16.u[u.id].st = 'map'; S16.u[u.id].h = LAB['R' + (12 + k)]; }); T.rebuild(S16); cov('S.LEAVECH'); T.axisSpecial(S16);
+      if (!S16.pendLeave) viol('S.LEAVECH', 'con 3 Panzerkorps SS y 2 del Heer en el mapa, el humano no puede elegir (20.9.2: «de las SS, si es posible»)');
+      else if (S16.pendLeave.pool.some(i => U(i).nat !== 'SS')) viol('S.LEAVECH', 'el pool de elección incluye Panzerkorps no SS habiendo 3 SS (20.9.2)');
+      const S17 = mk(); [ss[0], ge[0], ge[1], ge[2] || ge[1]].forEach((u, k) => { S17.u[u.id].st = 'map'; S17.u[u.id].h = LAB['R' + (12 + k)]; }); T.rebuild(S17); T.axisSpecial(S17); if (S17.pendLeave) S17.pendDebt = 1;
+      if (!S17.pendLeave || S17.u[ss[0].id].st !== 'away') viol('S.LEAVECH', 'con un solo Panzerkorps SS este debe salir obligatoriamente y el jugador elige el otro (20.9.2)');
+      else { const pick = S17.pendLeave.pool[S17.pendLeave.pool.length - 1]; T.payDebt(S17, pick); if (process.env.DBGR) console.log('LV', pick, S17.u[pick].st, JSON.stringify(S17.pendLeave), S17.pendDebt); if (S17.u[pick].st !== 'away' || S17.pendLeave || S17.pendDebt) viol('S.LEAVECH', 'elegir el cuerpo no resuelve el abandono (20.9)'); } } }
   // línea de suministro general 17.2: longitud 8 (4 con nieve) a una ciudad propia, sin ferrocarril ni ZC
   for (const sd of ['S', 'A']) for (const wx of ['C', 'N']) {
     const S2 = T.newGame({ seed: 5, scen: 'full', bid: 0 }); S2.wx = wx; for (const i in S2.u) { S2.u[i].st = 'pool'; S2.u[i].h = -1; }

@@ -983,6 +983,10 @@
     S.rpAvail = S.rp;
     if (S.side === 'S') { sibDuty(S); if (S.over) return; }
     if (S.side === 'A' && S.imp === 1) { axisSpecial(S); axisRepl(S); noRetInit(S); }
+    if (S.pendLeave) { S.pendDebt = 1; log(S, 'Debes elegir ' + S.pendLeave.need + ' unidad(es) que abandonan el frente oriental (regla 20.9)', 'big'); return; }
+    startDebt(S);
+  }
+  function startDebt(S) {
     S.pendDebt = (S.debt && S.debt[S.side]) || 0; if (S.debt) S.debt[S.side] = 0;
     if (S.pendDebt > 0) { // 20.10: antes de colocar refuerzos o reemplazos hay que eliminar factores equivalentes
       if (debtPool(S).reduce((a, i) => a + U(i).cf, 0) < S.pendDebt) { S.over = { w: other(S.side), why: (S.side === 'A' ? 'El Eje' : 'Los soviéticos') + ' no pueden compensar las unidades enemigas salidas por su margen (20.10.2)' }; return; }
@@ -1021,15 +1025,18 @@
     if (!T.canExit(S, id)) return false; const u = U(id), q = S.u[id], h = q.h; setLoc(S, id, -1); q.st = u.gb ? 'oob' : 'gone'; S.debt = S.debt || { A: 0, S: 0 }; S.debt[other(S.side)] += u.cf;
     ev(S, { t: 'kill', id, h, s: u.side }); log(S, u.name + ' sale por el margen enemigo: el rival deberá eliminar ' + u.cf + ' factores (20.10.1)', 'big'); return true;
   };
-  function debtPool(S) { return Object.keys(S.u).filter(i => { const u = U(i), q = S.u[i]; if (u.side !== S.side || !combatKind(u) || u.kind === 'para') return false; return q.st === 'map' || (q.st === 'arr' && u.turn <= S.turn && (q.rimp || u.month || 1) <= S.imp); }); }
+  function debtPool(S) { if (S.pendLeave) return S.pendLeave.pool.filter(i => S.u[i].st === 'map'); return Object.keys(S.u).filter(i => { const u = U(i), q = S.u[i]; if (u.side !== S.side || !combatKind(u) || u.kind === 'para') return false; return q.st === 'map' || (q.st === 'arr' && u.turn <= S.turn && (q.rimp || u.month || 1) <= S.imp); }); }
   T.debtPool = debtPool;
   T.payDebt = function (S, id) {
     if (!S.pendDebt || !debtPool(S).includes(id)) return false; const u = U(id), q = S.u[id];
+    if (S.pendLeave) { const pl = S.pendLeave; setLoc(S, id, -1); q.st = pl.back ? 'away' : 'gone'; pl.need--; log(S, u.name + ' abandona el frente oriental (20.9)', 'big');
+      if (pl.need <= 0 || !debtPool(S).length) { S.pendLeave = null; S.pendDebt = 0; startDebt(S); } return true; }
     if (q.st === 'map') setLoc(S, id, -1); q.st = u.gb ? 'oob' : 'gone'; S.pendDebt -= u.cf; log(S, u.name + ' abandona el frente (20.10.1)', 'cb');
     if (S.pendDebt <= 0) { S.pendDebt = 0; if (S.imp === 1) northRein(S); placeArrivals(S); }
     return true;
   };
   T.autoDebt = function (S) {
+    if (S.pendLeave) { const pl = S.pendLeave; const p = debtPool(S).sort((a, b) => (U(b).nat === 'SS') - (U(a).nat === 'SS') || U(a).cf - U(b).cf); while (S.pendLeave && p.length) T.payDebt(S, p.shift()); if (S.pendLeave) { S.pendLeave = null; S.pendDebt = 0; startDebt(S); } }
     while (S.pendDebt > 0) { const p = debtPool(S).sort((a, b) => (S.u[b].st === 'arr') - (S.u[a].st === 'arr') || U(a).cf - U(b).cf); if (!p.length) break; const need = S.pendDebt; const fit = p.find(i => U(i).cf >= need) || p[p.length - 1]; T.payDebt(S, fit); }
   };
   // 28.6 La maniobra japonesa: el jugador soviético elige qué reemplazos envía a Siberia y cuáles trae de vuelta
@@ -1155,21 +1162,25 @@
       else { const c = Object.keys(S.u).filter(i => S.u[i].st === 'map' && U(i).side === 'A' && U(i).nat === 'GE' && U(i).kind === 'inf' && U(i).cf === 4 && !U(i).arty && !U(i).gb).sort((a, b) => nearestEnemy(S, S.u[b].h, 'A') - nearestEnemy(S, S.u[a].h, 'A')); if (c.length) { setLoc(S, c[0], -1); S.u[c[0]].st = 'gone'; log(S, 'Abandona el frente ' + U(c[0]).name + ' en lugar del XII SS (28.4.6)', 'big'); } }
     }
     // 20.9 abandono del frente oriental
+    const leaveCh = (pool, need, back, pref) => { // 20.9: si juega una persona y hay donde elegir, elige ella
+      if (pref && manArr(S)) { const ss = pool.filter(i => U(i).nat === 'SS'); if (ss.length >= need) pool = ss; else if (ss.length) { leave(ss, back); pool = pool.filter(i => !ss.includes(i)); need -= ss.length; } } // 20.9.2: de las SS, si es posible
+      if (manArr(S) && pool.length > need) { S.pendLeave = { pool: pool.slice(), need, back }; return; }
+      leave(pool.slice(0, need), back); };
     const leave = (ids, back) => { ids.forEach(i => { setLoc(S, i, -1); S.u[i].st = back ? 'away' : 'gone'; }); log(S, 'Abandonan el frente oriental: ' + ids.map(i => U(i).name).join(', '), 'big'); };
     if (t === (T.opt(S, 'v286t') ? 13 : 19)) {
       const pz = Object.keys(S.u).filter(i => S.u[i].st === 'map' && U(i).side === 'A' && U(i).kind === 'armor').sort((a, b) => (U(b).nat === 'SS') - (U(a).nat === 'SS') || U(a).cf - U(b).cf);
       if (pz.length < 2) { S.over = { w: 'S', why: 'El Eje no pudo retirar dos Panzerkorps del frente oriental (regla 20.9.2)' }; return; }
-      leave(pz.slice(0, 2), true);
+      leaveCh(pz, 2, true, true);
     }
     // 28.6 Claudicación italiana: sin italianos; dos Panzerkorps salen por el margen occidental en MAY-JUN 1942
     if (T.opt(S, 'v286i') && t === 7) {
       const pz = Object.keys(S.u).filter(i => S.u[i].st === 'map' && U(i).side === 'A' && U(i).kind === 'armor').sort((x, y) => U(x).cf - U(y).cf);
       if (pz.length < 2) { S.over = { w: 'S', why: 'El Eje no pudo retirar dos Panzerkorps en MAY-JUN 1942 (28.6, claudicación italiana)' }; return; }
-      leave(pz.slice(0, 2), true);
+      leaveCh(pz, 2, true);
     }
     if (t === 24 || t === 25) {
       const c = Object.keys(S.u).filter(i => S.u[i].st === 'map' && U(i).side === 'A' && ['GE', 'SS', 'LW'].includes(U(i).nat) && !U(i).gb && !U(i).arty && ['inf', 'armor', 'mech', 'mtn', 'lw'].includes(U(i).kind)).sort((a, b) => U(a).cf - U(b).cf);
-      if (c.length) leave([c[0]], false);
+      if (c.length) leaveCh(c, 1, false);
     }
   }
   // Reemplazos del Eje (regla 21): solo MAY-JUN 1942/43/44; entran como refuerzos (CG en el 2.º impulso)
