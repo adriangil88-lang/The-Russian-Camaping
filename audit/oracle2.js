@@ -13,7 +13,7 @@ const WT = JSON.parse(fs.readFileSync(ROOT + '/weights.json'));
 
 // ============================================================ informe de violaciones
 var DBGR; let DBGN = 0; const V = {}; let CUR = { g: 0, step: 0 };
-function viol(id, msg) { const v = V[id] = V[id] || { n: 0, ex: [] }; v.n++; if (v.ex.length < 4) v.ex.push('g' + CUR.g + ' ' + CUR.step + ' T' + (CUR.turn || '?') + ': ' + msg); }
+function viol(id, msg) { const v = V[id] = V[id] || { n: 0, ex: [] }; v.n++; if (v.ex.length < 4) v.ex.push('g' + CUR.g + (CUR.seed ? '[semilla ' + CUR.seed + ']' : '') + ' ' + CUR.step + ' T' + (CUR.turn || '?') + ': ' + msg); }
 const COV = {}; function cov(id) { COV[id] = (COV[id] || 0) + 1; }
 
 // ============================================================ tablas transcritas de las imágenes del módulo (ayudas.pdf)
@@ -209,6 +209,7 @@ T.attack = function (S, atk, defHexes, air, manual, cap, bomb) {
   cov('ATT');
   if (mo) {
     const base = ratioToLvl(mo.ratio);
+    if ((res.pv.A !== mo.A || res.pv.D !== mo.D) && process.env.DBGR) console.log('ATTDBG', atk.map(i => U(i).name + '@' + hexNm(pre.u[i].h) + ' cf' + U(i).cf + ' engSup ' + T.combatSupplied(pre, i) + ' myCS ' + supplied(i)).join(' | '), 'adjCity', NB[pre.u[atk[0]].h].concat([pre.u[atk[0]].h]).filter(h => H[h].city >= 1).map(h => hexNm(h) + ':ctrl' + pre.ctrl[h] + ':occ' + (OCC.get(h) || []).map(i => U(i).name + U(i).side).join('/')).join(','), 'wx', pre.wx, 'turn', pre.turn, 'imp', pre.imp, 'side', pre.side);
     if (res.pv.A !== mo.A || res.pv.D !== mo.D) viol('ATT.factors', 'A/D motor ' + res.pv.A + '/' + res.pv.D + ' vs oráculo ' + mo.A + '/' + mo.D + ' (' + atk.map(i => U(i).name).join('+') + ' → ' + defHexes.map(hexNm).join('+') + ')');
     if (res.pv.base !== undefined && Math.min(14, base) !== Math.min(14, res.pv.base) && !(res.pv.base > 13 && base > 13)) viol('ATT.ratio', 'ratio base motor ' + T.lvlName(res.pv.base) + ' vs oráculo ' + lvlName(base) + ' (A' + mo.A + ' D' + mo.D + ')');
     // aire (15)
@@ -324,8 +325,8 @@ function myCombatSupplied(S, id, OCC) {
   if (q.invT === S.turn) return true; if (T.isAxisSide(q.h)) return true;
   const t = S.turn; const lvl = (t >= 4 && t <= 6) ? 2 : (t >= 10 && t <= 12) ? 3 : 0; if (!lvl) return true;
   const axc = h => H[h].city >= 1 && S.ctrl[h] === 1;
-  if (axc(q.h) || NB[q.h].some(axc)) return true;
-  if (lvl === 3) { const ez = zoc(S, 'S', OCC, true); if (NB[q.h].some(n => !ez.has(n) && NB[n].some(axc))) return true; }
+  if (axc(q.h) || NB[q.h].some(n => adj(q.h, n) && axc(n))) return true;
+  if (lvl === 3) { const ez = zoc(S, 'S', OCC, true); if (NB[q.h].some(n => adj(q.h, n) && !ez.has(n) && NB[n].some(m => adj(n, m) && axc(m)))) return true; }
   return false;
 }
 
@@ -690,7 +691,7 @@ function staticChecks() {
 
 // ============================================================ bucle de partidas
 function runGame(g, seed, scen, level) {
-  PEN.A = null; PEN.S = null; CUR = { g, step: 0 }; flowReset(); prevSurr.FN = 0; prevSurr.RM = 0; prevT.turn = null; prevT.wdrm = null;
+  PEN.A = null; PEN.S = null; CUR = { g, step: 0, seed }; flowReset(); prevSurr.FN = 0; prevSurr.RM = 0; prevT.turn = null; prevT.wdrm = null;
   const S = T.newGame({ seed, scen, o: undefined, bid: 0 }); S.__hqzoc = true; MAIN = S;
   let n = 0; while (!S.over && n++ < 160) { const sd = S.side; const lv = sd === (g % 2 ? 'S' : 'A') ? level : (level === 'hard' ? 'medium' : level); AI.playTurn(S, { level: lv, W: lv === 'hard' ? WT : AI.defaultW }); }
   return S;

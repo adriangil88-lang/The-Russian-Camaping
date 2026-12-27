@@ -49,3 +49,5 @@ CRT, rango de suministro (8→9 y nieve 4→5), apilamiento 3→4, CG sin ZC, `t
 ## LÍMITES (lo que NO verifica; también impresos en cada informe del oráculo)
 
 Ver el array `LIMITS` de `audit/oracle2.js` (L1–L12): datos del mapa (terreno, ríos, lados prohibidos), regiones (Rusia/Bulgaria/Finlandia) tomadas de `data.json`, combate forzado `autoForced`, elección de bajas y retirada «hacia adelante», opciones y variantes (cap. 26–28), transporte marítimo e invasiones, refuerzos/reemplazos/RUFM/motorización/paracaidistas/partisanos/CG, conversión ferroviaria y control de hexágonos, puntuación por PV con línea inicial y victoria por factores salidos por un margen, distribución del dado, calidad de la IA.
+
+- Falso positivo (ATT.factors, barb semilla 58420): el oráculo ignoraba los lados prohibidos (8.1, F17-F18) al comprobar el suministro en combate 17.3.2/17.3.3 (adyacencia a ciudad). Corregido en el oráculo (usa `adj`); el motor era correcto.
