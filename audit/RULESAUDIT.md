@@ -62,3 +62,5 @@ Ver el array `LIMITS` de `audit/oracle2.js` (L1–L12): datos del mapa (terreno,
 - PV extra de «Estalla la tormenta» (27.2.1) recalculados por el oráculo desde las eliminaciones observadas (Stavka/Stalin +1, CG/Hitler −1); M44 detectada (44/44). El combate forzado (T.autoForced) sí pasa por el gancho de ataque (ATT.forced): límite L4 reescrito.
 
 - Partisanos 19.2 completado: la conversión ferroviaria del oráculo ya cuenta la ZC del partisano en su hexágono (S.PART2); M45 (partisanos con ZC completa) detectada (45/45). Se exporta T.railConvert para la prueba.
+
+- Kerch 8.5 (S.KERCH, M46) y eliminación en retirada sin ruta (RET.elim, 13.4/13.5) cubiertos; 46/46 mutaciones. Fallo real corregido: la línea de suministro (17.2.2) no terminaba en un hexágono ferroviario fuente ocupado por unidades propias en ZC enemiga, aunque railSrc lo admite como fuente; ahora coincide (partida barb semilla 12756). sw trc-v81.

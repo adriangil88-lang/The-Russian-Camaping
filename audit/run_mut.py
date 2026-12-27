@@ -46,6 +46,7 @@ MUTS={
  'M43_VPZIT':("vp: -6,","vp: 60,"),
  'M44_VPXHQ':("S.vpx = (S.vpx || 0) - 1; }","S.vpx = (S.vpx || 0) + 1; }"),
  'M45_PARTZOC':("if (u.kind === 'partisan') part = true; else if (!noZoc(u)) any = true; }","if (u.kind === 'partisan') any = true; else if (!noZoc(u)) any = true; }"),
+ 'M46_KERCHZOC':("if (any) { z[h] = 1; for (const n of NB[h]) if (LAND[n] && !T.STRAIT.has(h * 4096 + n)) z[n] = 1; }","if (any) { z[h] = 1; for (const n of NB[h]) if (LAND[n]) z[n] = 1; }"),
  'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
  'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }

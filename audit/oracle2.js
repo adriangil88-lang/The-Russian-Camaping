@@ -260,6 +260,17 @@ function checkEffects(pre, post, atk, defHexes, res, OCC) {
   const OCCp = occ(post);
   const chk = (ids, side) => { const ez = zoc(post, side === 'A' ? 'S' : 'A', OCCp, post.__hqzoc); for (const i of ids) { if (!onMap(post, i) || !onMap(pre, i)) continue; const a = pre.u[i].h, b = post.u[i].h; if (a === b) continue; cov('RET'); const d = hdist(a, b); if (d > 2) viol('RET.dist', U(i).name + ' se retiró ' + d + ' hexágonos'); if (ez.has(b) && !res.manual) viol('RET.zoc', U(i).name + ' terminó la retirada en ZC enemiga (' + hexNm(b) + ')'); if (!LAND[b]) viol('RET.water', U(i).name + ' terminó en agua'); if (OCCp.get(b) && OCCp.get(b).some(x => sideOf(x) !== side)) viol('RET.enemy', 'retirada a hexágono enemigo'); } };
   chk(atk, sd); chk(defIds, ds);
+  { // 13.4/13.5: una unidad que debía retirarse solo se elimina si no hay ruta válida (≤2 hexágonos, sin ZC enemiga ni unidades enemigas)
+    const allowed = { D1: [0, 1], A1: [1, 0], EX: [1, 1], DR: [0, 0], AR: [0, 0] }[r];
+    if (allowed) for (const [side, ids, oppSide, nLoss] of [[sd, atk, ds, allowed[0]], [ds, defIds, sd, allowed[1]]]) {
+      const byHex = new Map(); for (const i of ids) { if (!onMap(pre, i)) continue; const h = pre.u[i].h; (byHex.get(h) || byHex.set(h, []).get(h)).push(i); }
+      for (const [h, g] of byHex) { const dead = g.filter(i => !onMap(post, i) && post.u[i].st === 'pool'); const alive = g.filter(i => onMap(post, i)); if (alive.length || dead.length <= nLoss) continue;
+        if (g.some(i => ['leader', 'worker'].includes(U(i).kind) || pre.u[i].invT === pre.turn || U(i).arty)) continue;
+        if (g.some(i => H[pre.u[i].h].t === 1)) continue;
+        const ezR = zoc(post, oppSide, OCCp, post.__hqzoc); const steps = side === sd ? [1, 2] : [2]; const cand = new Set();
+        for (const k of steps) { let fr = [[h]]; for (let d = 0; d < k; d++) { const nx = []; for (const path of fr) { const x = path[path.length - 1]; for (const n of NB[x]) { if (!LAND[n] || !adj(x, n) || path.includes(n) || ezR.has(n) || (OCCp.get(n) || []).some(o => sideOf(o) === oppSide)) continue; nx.push(path.concat(n)); } } fr = nx; } fr.forEach(pth => { if (pth[pth.length - 1] !== h) cand.add(pth[pth.length - 1]); }); }
+        const ok = [...cand].filter(n => stackLegal(post, n, (OCCp.get(n) || []).concat(g)));
+        cov('RET.elim'); if (ok.length) viol('RET.elim', g.map(i => U(i).name).join(',') + ' eliminadas en la retirada desde ' + hexNm(h) + ' habiendo ruta válida a ' + hexNm(ok[0]) + ' (13.4/13.5)'); } } }
   for (const [h, ids] of OCCp) if (!stackLegal(post, h, ids)) viol('STACK.afterCombat', 'apilamiento ilegal en ' + hexNm(h) + ': ' + ids.map(i => U(i).name).join(','));
 }
 
@@ -586,6 +597,7 @@ function checkSupplyEnd(preEnd, post, side, R0) {
     const sup = mySupplied(R0, id, OCC, ez); const alive = onMap(post, id); const exempt = k === 'para' || R0.u[id].invT !== undefined && R0.turn <= R0.u[id].invT;
     if (exempt) continue;
     if (!sup && alive) viol('SUP.unsuppliedAlive', U(id).name + ' en ' + hexNm(R0.u[id].h) + ' sin suministro (oráculo) sigue en mapa (clima ' + R0.wx + ')');
+    if (sup && !alive && supNames.includes(U(id).name) && process.env.DBGR) { const rs = railSources(R0, side, OCC, ez); const q = R0.u[id]; const L = R0.wx === 'N' ? 4 : 8; const seen = new Map([[q.h, 0]]); let fr = [q.h]; const found = []; for (let d = 1; d <= L; d++) { const nx = []; for (const h of fr) for (const n of NB[h]) { if (seen.has(n) || !LAND[n] || PROH.has(h * 4096 + n)) continue; const ecity = H[n].city >= 1 && R0.ctrl[n] === (side === 'A' ? 2 : 1); if ((H[n].city >= 1 && R0.ctrl[n] === (side === 'A' ? 1 : 2)) || rs.has(n)) found.push(hexNm(n) + '@' + d + (rs.has(n) ? 'rail' : 'city') + ' ctrl' + R0.ctrl[n]); if (ez.has(n) || ecity) continue; seen.set(n, d); nx.push(n); } fr = nx; } console.log('SUPDBG', U(id).name, hexNm(q.h), 'turn', R0.turn, found.slice(0, 5).join(' '), 'invT', q.invT); }
     if (sup && !alive && supNames.includes(U(id).name)) viol('SUP.killedSupplied', U(id).name + ' en ' + hexNm(R0.u[id].h) + ' eliminada por falta de suministro pero el oráculo la ve con suministro (clima ' + R0.wx + ')'); }
 }
 
@@ -740,6 +752,13 @@ function staticChecks() {
         const conv = S23.axr[path[2]] === 1, convP = S23.axr[path[1]] === 1;
         if (!withP && (!conv || !convP)) viol('S.PART2', 'ferrocarril limpio entre dos ciudades del Eje sin convertir (9.4.3): ' + path.map(hexNm).join('-') + ' conv ' + convP + '/' + conv);
         if (withP && convP) viol('S.PART2', 'el hexágono con partisanos (' + hexNm(path[1]) + ') se convierte pese a su ZC (19.2)'); } } }
+  // 8.5 Kerch: ZC no cruza el estrecho; el ataque a través es voluntario (no forzado) y es posible; el suministro lo atraviesa; el movimiento se detiene al cruzar
+  { const a = LAB.KK19, b = LAB.KK20; const S24 = T.newGame({ seed: 7, scen: 'full', bid: 0 }); S24.turn = 6; S24.side = 'A'; S24.imp = 1; S24.phase = 'move'; S24.wx = 'C'; for (const i in S24.u) { if (S24.u[i].st === 'map') { S24.u[i].st = 'pool'; S24.u[i].h = -1; } }
+    const ia = DATA.units.find(u => u.side === 'A' && u.kind === 'inf' && !u.gb && u.cf >= 3), is = DATA.units.find(u => u.side === 'S' && u.kind === 'inf' && !u.gb); S24.u[ia.id].st = 'map'; S24.u[ia.id].h = a; S24.u[is.id].st = 'map'; S24.u[is.id].h = b; T.rebuild(S24); cov('S.KERCH');
+    if (!NB[a].includes(b) || !adj(a, b)) viol('S.KERCH', 'KK19 y KK20 deben ser adyacentes a través del estrecho (8.5)');
+    const pf = T.pendingForced(S24); if (pf.includes(ia.id)) viol('S.KERCH', 'una unidad al otro lado del estrecho queda en ZC y se ve obligada a atacar (8.5.2: las ZC no cruzan; ataques voluntarios)');
+    if (!T.canAttackUnit(S24, ia.id) || !T.preview(S24, [ia.id], [b], 0).ok) viol('S.KERCH', 'no se puede atacar voluntariamente a través del estrecho de Kerch (8.5.2)');
+    S24.side = 'A'; const zc = T.zocOf ? T.zocOf(S24, 'S') : null; if (zc && zc[a]) viol('S.KERCH', 'la ZC soviética cruza el estrecho (8.5.2)'); }
   // línea de suministro general 17.2: longitud 8 (4 con nieve) a una ciudad propia, sin ferrocarril ni ZC
   for (const sd of ['S', 'A']) for (const wx of ['C', 'N']) {
     const S2 = T.newGame({ seed: 5, scen: 'full', bid: 0 }); S2.wx = wx; for (const i in S2.u) { S2.u[i].st = 'pool'; S2.u[i].h = -1; }
@@ -767,7 +786,7 @@ const LIMITS = [
   'REGIÓN: «en Rusia» (17.3), fronteras de Hungría/Rumanía/Bulgaria/Finlandia (5.5, 24.x) se toman de data.json/motor (T.isAxisSide, D.ctry, T.finSet): no se recalculan.',
   'BULGARIA: S.bgOpen (20.7, llegada de la guarnición búlgara a Bucarest) es estado del motor; no se verifica su activación.',
   'COMBATE FORZADO: los ataques de T.autoForced (16.3/12.3) SÍ pasan por el gancho de ataque (ATT.forced, auditados factores/resultado/retirada); NO se audita la decisión del motor entre rendir o atacar con otras unidades al agruparlas, solo que el ataque resultante sea legal.',
-  'EFECTOS DE COMBATE: se verifican bajas por resultado (AE/A1/AR/C/EX/D1/DR/DE/DS), distancia de retirada ≤2, no ZC, no agua, bosque (14.2) y apilamiento; NO se verifica qué unidad concreta elige el defensor/atacante para las bajas (13.x «a elección») ni la retirada «hacia adelante».',
+  'EFECTOS DE COMBATE: se verifican bajas por resultado (AE/A1/AR/C/EX/D1/DR/DE/DS), distancia de retirada ≤2, no ZC, no agua, bosque (14.2), apilamiento y que una unidad solo se elimine en la retirada si no había ruta válida (RET.elim, 13.4/13.5); NO qué unidad concreta elige el propietario como baja (13.3: cualquiera, la regla no impone restricción), ni el hexágono concreto de retirada entre los válidos.',
   'ARTILLERÍA (26.5) y opciones/variantes (cap. 26–28): ninguna auditada (se corre sin opciones). Las comprobaciones de movimiento/ferrocarril se desactivan si hay S.opts.o.',
   'TRANSPORTE MARÍTIMO: auditados dado/límite/puertos/zonas/invasiones (10.1–10.7); NO la corrección de las rutas puerto→puerto concretas ni la regla 13.8 (combate tras invasión) ni el estrecho de Kerch al atacar.',
   'REFUERZOS/REEMPLAZOS/MOTORIZACIÓN: auditados turno/impulso de llegada (20), hexágono de entrada: ciudad o margen oriental/occidental/meridional y Laponia (20.2–20.6), reemplazos del Eje (21.1–21.6: cantidades exactas con reserva completa, turnos, impulso, aliados, Italia 21.5) y soviéticos (22.1–22.8), motorización (23.1/23.2), guarniciones búlgara y de Varsovia (20.7/20.8) y abandono del frente (20.9). NO auditados (apilamiento SÍ auditado al llegar): la posición de llegada de refuerzos que se mueven por ferrocarril en el mismo impulso (se ve solo la final), restricción del 2.º impulso en ZC (20.3), RUFM (20.1) y embolsamientos fuera del mapa (20.10). La elección del cuerpo sustituido en la motorización (23.1) y del hexágono de Laponia (20.6) ya es del jugador humano (S.MOTCH, S.NORTHCH); la de los Panzerkorps/cuerpos que abandonan el frente (20.9) la sigue haciendo el motor: pendiente de implementar como decisión del jugador.',

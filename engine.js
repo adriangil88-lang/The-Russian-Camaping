@@ -419,7 +419,7 @@
         if (seen.has(n) || !LAND[n]) continue;
         const o = S._occ[n];
         if (o.length && enemyAt(S, n, sd)) { if (U(o[0]).kind === 'partisan' && sd === 'A' && isSource(S, sd, n)) { res = true; break; } continue; }
-        if (ez[n]) { if (CITY[n] >= 1 && S.ctrl[n] === (sd === 'A' ? 1 : 2)) { res = true; break; } continue; } // 17.2.3: la línea no atraviesa ZC enemigas (solo la ciudad fuente y la unidad pueden estar en ellas)
+        if (ez[n]) { if ((CITY[n] >= 1 && S.ctrl[n] === (sd === 'A' ? 1 : 2)) || railSrc(S, sd)[n] === 1) { res = true; break; } continue; } // un hexágono ferroviario fuente ocupado por unidades propias en ZC es fuente (17.2.2, igual que railSrc) // 17.2.3: la línea no atraviesa ZC enemigas (solo la ciudad fuente y la unidad pueden estar en ellas)
         if (CITY[n] >= 1 && S.ctrl[n] !== (sd === 'A' ? 1 : 2)) continue;
         seen.set(n, d); if (isSource(S, sd, n)) { res = true; break; } nx.push(n);
       }
