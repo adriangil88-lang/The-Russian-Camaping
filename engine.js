@@ -745,6 +745,7 @@
     const ukP = T.opt(S, 'v287') && S.chit && S.chit.A === 'ukr' && Object.keys(S.u).some(i => U(i).kind === 'partisan' && S.u[i].st === 'map' && T.ukSet().has(S.u[i].h)); // 28.7.5: una sola unidad de partisanos en Ucrania
     return D.hexes.map((h, i) => i).filter(i => LAND[i] && S.ctrl[i] === 1 && (CITY[i] || RAILN[i].length) && !(ukP && T.ukSet().has(i)) && !T.isAxisSide(i) && !S._occ[i].length && !ez[i] && !ss.some(x => T.dist(x, i) <= 5));
   }
+  T.partCands = S => partCands(S);
   function resCands(S) { // 28.7.5: además, Polonia a ≤3 hexágonos de Varsovia
     const ez = getZoc(S, 'A'), ss = []; for (const id in S.u) { const q = S.u[id]; if (q.st === 'map' && U(id).nat === 'SS' && !U(id).gb && U(id).side === 'A') ss.push(q.h); }
     const base = partCands(S);
@@ -902,7 +903,7 @@
     if (S.wx === 'N' && S.imp === 1) {
       const st = Object.keys(S.u).find(i => U(i).kind === 'hq' && U(i).side === 'S' && S.u[i].st === 'map');
       if (st) { const ez = getZoc(S, 'A'), org = S.u[st].h;
-        o.drop = D.hexes.map((h, k) => k).filter(k => LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8 && !ez[k] && !S._occ[k].some(x => U(x).side !== 'S') && stackOK(S, k, [id]) && !(S.ctrl[k] === 1 && CITY[k])); }
+        o.drop = D.hexes.map((h, k) => k).filter(k => LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8 && !ez[k] && !S._occ[k].some(x => U(x).side !== 'S') && stackOK(S, k, [id])); } // 18.3: solo se prohíben ZC enemiga, bosque y montaña (la ciudad controlada por el Eje no está excluida)
     }
     return o;
   };

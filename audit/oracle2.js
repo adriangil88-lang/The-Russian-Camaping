@@ -276,7 +276,7 @@ function watchStack(S, when) { // 6.2: al final de cada fase de movimiento y tra
 }
 T.endMove = function (S) {
   CUR.step++;
-  const r = origEndMove.apply(T, arguments); watchTurn(S); cov('ENDMOVE');
+  const r = origEndMove.apply(T, arguments); watchTurn(S); watchFlow(S); cov('ENDMOVE');
   // 6.2 se cumple al terminar la fase de movimiento (el motor puede dejar pendiente de rendición, ver 12.5)
   watchStack(S, 'endMove');
   if (S.railUsed > (S.side === 'A' ? (S.wx === 'N' ? 3 : 6) : 5) + 99) viol('RAIL.cap', 'capacidad ferroviaria superada');
@@ -289,6 +289,7 @@ T.endCombat = function (S) {
   const sideBefore = S.side, impBefore = S.imp, turnBefore = S.turn;
   const preSup = impBefore === 2 ? cloneS(S) : null;
   inEnd = true; snapR = null; let r; try { r = origEndCombat.apply(T, arguments); } finally { inEnd = false; } watchTurn(S);
+  watchFlow(S);
   if (preSup && snapR) checkSupplyEnd(preSup, S, sideBefore, snapR); else if (preSup) cov('SUP.noSnap');
   if (sideBefore === 'S' && impBefore === 2) { checkSurr(S, turnBefore); checkVictory(S, turnBefore, !(S.opts && S.opts.o && Object.keys(S.opts.o).length)); }
   watchStack(S, 'endCombat');
@@ -319,6 +320,94 @@ function myCombatSupplied(S, id, OCC) {
   if (lvl === 3) { const ez = zoc(S, 'S', OCC, true); if (NB[q.h].some(n => !ez.has(n) && NB[n].some(axc))) return true; }
   return false;
 }
+
+
+// ---------- flujo de unidades: refuerzos (20), reemplazos (21, 22), paracaidistas (18), partisanos (19)
+const FLOW = { on: {}, seen: {}, died: {}, surr: {}, rep: {}, init: false };
+function flowReset() { FLOW.ret45 = 0; FLOW.maxW = {}; FLOW.arkMax = 1; FLOW.on = {}; FLOW.seen = {}; FLOW.died = {}; FLOW.surr = {}; FLOW.rep = {}; FLOW.init = false; }
+let MAIN = null;
+function watchFlow(S) {
+  if (S !== MAIN) return;
+  if (S.ctrl[LAB.C1] === 1) FLOW.arkMax = 0;
+  { const wn = Object.keys(S.u).filter(i => U(i).kind === 'worker' && (S.u[i].st === 'map' || (S.u[i].st === 'arr' && U(i).turn <= S.turn))).reduce((a, i) => a + U(i).cf, 0); FLOW.maxW = FLOW.maxW || {}; const k = CUR.g + '|' + S.turn; FLOW.maxW[k] = Math.max(FLOW.maxW[k] || 0, wn); }
+  const plain = !(S.opts && S.opts.o && Object.keys(S.opts.o).length); const first = !FLOW.init; FLOW.init = true; const t = S.turn;
+  const rk = S.turn + '|' + S.imp;
+  for (const id in S.u) { const u = U(id), q = S.u[id], now = q.st === 'map' && q.h >= 0, was = FLOW.on[id];
+    if (first) { FLOW.on[id] = now; if (now) FLOW.seen[id] = 1; continue; }
+    if (now && !was) {
+      if (!FLOW.seen[id]) { // primera aparición = refuerzo (20)
+        cov('FLOW.reinf'); FLOW.seen[id] = 1;
+        if (u.turn !== undefined && plain && !(S.opts && S.opts.scen && S.opts.scen !== 'full' && u.turn < ({ estalla: 1, barb: 1, fb: 7, zit: 13, bag: 19 }[S.opts.scen] || 1)) && (S.turn < u.turn || (S.turn === u.turn && S.imp < (u.month || 1)))) viol('REINF.early', U(id).name + ' entra en el turno ' + S.turn + ' imp ' + S.imp + ' pero llega en el turno ' + u.turn + ' mes ' + (u.month || 1) + ' (20)');
+      } else if (FLOW.died[id] && plain) { // reaparición = reemplazo (21/22)
+        cov('FLOW.repl'); const k = t + '|' + u.side; FLOW.rep[k] = FLOW.rep[k] || { cf: 0, armor: 0, guard: 0, ids: [] }; const r = FLOW.rep[k]; r.cf += u.cf; if (u.kind === 'armor') r.armor++; if (u.gd && (u.kind === 'inf' || u.kind === 'cav')) r.guard++; r.ids.push(id);
+        if (FLOW.surr[id]) viol('REPL.surrendered', U(id).name + ' volvió como reemplazo tras rendirse (21.3, 22.2)');
+        if (u.kind === 'worker') viol('REPL.worker', 'una UT volvió como reemplazo (22.2)');
+        if (u.side === 'A' && t === 23 && u.kind === 'armor') { FLOW.ret45 = (FLOW.ret45 || 0) + 1; if (FLOW.ret45 > 2) viol('REPL.ret45', 'más de dos Panzerkorps regresan en ENE-FEB 1945 (20.9.2)'); } else if (u.side === 'A' && ![7, 13, 19].includes(t) && !u.nat.match(/FN/)) viol('REPL.axisTurn', U(id).name + ' vuelve como reemplazo del Eje en el turno ' + t + ' (solo MAY-JUN 1942/43/44, 21.2)');
+        if (u.side === 'A' && S.imp !== (u.kind === 'hq' ? 2 : 1) && ![7, 13, 19].includes(t) === false) viol('REPL.axisImp', U(id).name + ' reemplazo del Eje en impulso ' + S.imp + ' (21.2: CG en el 2.º, el resto en el 1.º)');
+        if (u.side === 'S') { const lim = t >= 17 ? 2 : 1; const W = FLOW.maxW[CUR.g + '|' + S.turn] * (t >= 13 ? 2 : 1); const arc = (t >= 5 && S.ctrl[LAB.C1] !== 1 || t >= 5 && FLOW.arkMax) ? 6 + (t >= 11 && t <= 22 ? 1 : 0) : 0; const rr = r.ids.filter(i => U(i).kind !== 'hq').reduce((a, i) => a + U(i).cf * 1, 0);
+          if (process.env.DBGPR && rr > W + arc) console.log('DBGPR T', t, 'rr', rr, 'W', W, 'arc', arc, 'ids', r.ids.map(i => U(i).name + ':' + U(i).cf).join(','), 'workers', Object.keys(S.u).filter(i => U(i).kind === 'worker').map(i => U(i).cf + S.u[i].st).join(','), 'rp', S.rp, S.rpAvail);
+          if (u.kind !== 'hq' && rr > W + arc) viol('REPL.PR', 'reemplazos soviéticos del turno ' + t + ' suman ' + rr + ' > PR máximos posibles ' + (W + arc) + ' (22.1, 22.4, 22.5, 22.7)');
+          if (r.armor > lim) viol('REPL.armorLimit', 'más de ' + lim + ' blindados como reemplazo soviético en el turno ' + t + ' (22.5)'); if (r.guard > lim) viol('REPL.guardLimit', 'más de ' + lim + ' unidades de la Guardia (inf./cab.) como reemplazo soviético en el turno ' + t + ' (22.5)');
+          if (S.imp !== 1 && u.kind !== 'hq') viol('REPL.sovImp', U(id).name + ' reemplazo soviético fuera del primer impulso (22.6)'); }
+      } else cov('FLOW.other'); }
+    if (!now && was) { if (q.st === 'surr') FLOW.surr[id] = 1; if (q.st === 'pool' || q.st === 'surr') FLOW.died[id] = 1; }
+    FLOW.on[id] = now; }
+  // 19.3 partisanos: tras el movimiento del Eje, ninguno en ZC del Eje ni a ≤5 hexágonos de las SS
+  const OCC = occ(S);
+  if (plain) { const ss = Object.keys(S.u).filter(i => onMap(S, i) && U(i).nat === 'SS' && U(i).side === 'A').map(i => S.u[i].h), zA = zoc(S, 'A', OCC, true);
+    for (const id in S.u) { if (U(id).kind !== 'partisan' || !onMap(S, id)) continue; cov('PART'); const h = S.u[id].h;
+      if (S.side === 'S' && S.phase === 'combat' && false) continue;
+      if (S.side === 'A' && S.imp >= 1 && S.phase === 'combat') { if (zA.has(h) && !(OCC.get(h) || []).some(x => sideOf(x) === 'A')) viol('PART.zoc', 'partisanos en ZC del Eje al final de la fase de movimiento (19.3) en ' + hexNm(h)); if (ss.some(x => hdist(x, h) <= 5)) viol('PART.ss', 'partisanos a ≤5 hexágonos de las SS al final de la fase de movimiento (19.3) en ' + hexNm(h)); } } }
+}
+const origPartPlace = T.partPlace;
+T.partPlace = function (S, id, h) { // 19.1 en el instante de la colocación
+  const pre = (S === MAIN) ? cloneS(S) : null; const r = origPartPlace.apply(T, arguments);
+  if (r && pre && !(S.opts && S.opts.o && Object.keys(S.opts.o).length)) { cov('PART.place'); const OCC = occ(pre), zA = zoc(pre, 'A', OCC, true), ss = Object.keys(pre.u).filter(i => onMap(pre, i) && U(i).nat === 'SS' && U(i).side === 'A').map(i => pre.u[i].h);
+    if (!(H[h].city >= 1 || RAIL[h].length)) viol('PART.place', 'partisanos en ' + hexNm(h) + ' sin ciudad ni ferrocarril (19.1)');
+    if (pre.ctrl[h] !== 1) viol('PART.place', 'partisanos en ' + hexNm(h) + ' no controlado por el Eje (19.1)');
+    if (T.isAxisSide(h)) viol('PART.place', 'partisanos fuera de Rusia en ' + hexNm(h) + ' (19.1)');
+    if (zA.has(h)) viol('PART.place', 'partisanos colocados en ZC del Eje en ' + hexNm(h) + ' (19.1)');
+    if (ss.some(x => hdist(x, h) <= 5)) viol('PART.place', 'partisanos a ≤5 hexágonos de las SS en ' + hexNm(h) + ' (19.1)'); }
+  return r;
+};
+// 18.3: hexágonos de lanzamiento de paracaidistas
+const origParaOpts = T.paraOpts;
+T.paraOpts = function (S, id) {
+  const o = origParaOpts.apply(T, arguments);
+  if (U(id).side === 'S' && U(id).kind === 'para' && o.drop && o.drop.length && !(S.opts && S.opts.o && Object.keys(S.opts.o).length)) { cov('PARA');
+    const OCC = occ(S), ez = zoc(S, 'A', OCC, true), st = Object.keys(S.u).find(i => U(i).kind === 'hq' && U(i).side === 'S' && onMap(S, i)); 
+    if (!(S.wx === 'N' && S.imp === 1)) viol('PARA.when', 'lanzamiento posible fuera del primer impulso de un turno con nieve (18.1)');
+    if (!st) viol('PARA.stavka', 'lanzamiento sin Stavka en el mapa (18.3)');
+    const mine = new Set(); if (st) for (let h = 0; h < N; h++) if (LAND[h] && H[h].t !== 1 && H[h].t !== 2 && hdist(S.u[st].h, h) <= 8 && !ez.has(h) && !(OCC.get(h) || []).some(x => sideOf(x) !== 'S')) mine.add(h);
+    for (const h of o.drop) if (!mine.has(h)) viol('PARA.extra', 'el motor permite lanzar a ' + hexNm(h) + ' y el oráculo no (18.3)');
+    for (const h of mine) if (!o.drop.includes(h) && stackLegal(S, h, [id].concat(OCC.get(h) || []))) viol('PARA.missing', 'el oráculo permite lanzar a ' + hexNm(h) + ' y el motor no (18.3: solo prohíbe ZC enemiga, bosque y montaña)'); }
+  return o;
+};
+
+
+// ---------- transporte marítimo (10)
+const PORTS = { b: ['F17', 'D15', 'B14', 'E10'], s: ['DD24', 'JJ23', 'II14'] }; // 10.4 / 10.5
+const WATER = (() => { const comp = new Array(N).fill(-1); let c = 0; for (let i = 0; i < N; i++) { if (LAND[i] || H[i].off || comp[i] >= 0) continue; const st = [i]; comp[i] = c; while (st.length) { const h = st.pop(); for (const x of NB[h]) if (!LAND[x] && !H[x].off && comp[x] < 0) { comp[x] = c; st.push(x); } } c++; } const zone = {}; for (const k of ['b', 's']) for (const l of PORTS[k]) for (const x of NB[LAB[l]]) if (!LAND[x]) zone[comp[x]] = k; return { comp, zone }; })();
+const coastZone = h => { if (h < 0 || !LAND[h]) return null; for (const x of NB[h]) if (!LAND[x] && WATER.zone[WATER.comp[x]]) return WATER.zone[WATER.comp[x]]; return null; };
+const SEAC = {}; 
+const origSea = T.sea;
+T.sea = function (S, id, dest) {
+  if (S !== MAIN) return origSea.apply(T, arguments);
+  const pre = cloneS(S), q = pre.u[id], u = U(id), sd = u.side, from = q.st === 'rufm' ? -1 : q.h; const plain = !(S.opts && S.opts.o && Object.keys(S.opts.o).length);
+  const r = origSea.apply(T, arguments); if (!r || !plain) return r;
+  cov('SEA'); const zone = coastZone(dest >= 0 ? dest : from) || coastZone(from); const portsOf = z => PORTS[z].filter(l => pre.ctrl[LAB[l]] === (sd === 'A' ? 1 : 2)).length;
+  const ctl = h => h >= 0 && pre.ctrl[h] === (sd === 'A' ? 1 : 2); const isPort = h => h >= 0 && ['b', 's'].some(z => PORTS[z].includes(H[h].l));
+  const base = zone === 'b' ? 2 : 3; const evac = r.kind === 'evac'; const lim = base + portsOf(zone) - (evac ? 1 : 0) - (zone === 'b' && sd === 'S' ? 2 : 0); // 10.5: +2 al dado soviético en el Báltico
+  if (r.lim !== lim) viol('SEA.lim', U(id).name + ' (' + r.kind + ', zona ' + zone + '): motor exige dado ≤' + r.lim + ' y el oráculo ≤' + lim + ' (10.3.3, 10.4, 10.5)');
+  if (r.die < 1 || r.die > 6) viol('DIE', 'dado marítimo fuera de rango');
+  if (r.ok !== (r.die <= lim)) viol('SEA.result', 'resultado marítimo inconsistente: dado ' + r.die + ' lim ' + lim + ' ok=' + r.ok);
+  const key = CUR.g + '|' + S.turn + sd + zone; SEAC[key] = (SEAC[key] || 0) + 1; if (SEAC[key] > 1) viol('SEA.perZone', 'más de una operación marítima en la zona ' + zone + ' en el turno ' + S.turn + ' (10.2)');
+  if (r.kind === 'inv') { const k2 = CUR.g + '|inv' + sd; SEAC[k2] = (SEAC[k2] || 0) + 1; if (SEAC[k2] > 2) viol('SEA.invCount', 'más de 2 invasiones por partida (10.3.2)'); if (zone === 'b') viol('SEA.invBaltic', 'invasión en el Báltico (10.5)'); if (sd === 'A' && S.turn < 2) viol('SEA.invEarly', 'invasión del Eje antes de julio de 1941 (10.7)'); if (dest >= 0 && (pre.u && Object.keys(pre.u).some(i => onMap(pre, i) && pre.u[i].h === dest && sideOf(i) !== sd))) viol('SEA.invOcc', 'invasión sobre hexágono ocupado por el enemigo (10.3.2)'); if (!ctl(from) || !isPort(from)) viol('SEA.invPort', 'invasión desde un hexágono que no es puerto propio (10.3.2)'); }
+  if (r.kind === 'transfer') { if (from >= 0 && !(isPort(from) && ctl(from))) viol('SEA.xferSrc', 'transferencia desde un hexágono que no es puerto controlado (10.3.1)'); if (dest >= 0 && !(isPort(dest) && ctl(dest))) viol('SEA.xferDst', 'transferencia a un hexágono que no es puerto controlado (10.3.1)'); }
+  if (zone === 'b' && sd === 'S' && pre.ctrl[LAB.E10] !== 2) viol('SEA.balticSov', 'el soviético usa el Báltico sin controlar Leningrado (10.5)');
+  if (from >= 0 && T.allow(pre, id) <= 0 && q.st !== 'rufm') viol('SEA.immobile', U(id).name + ' usa transporte marítimo sin poder moverse en este impulso (10.1)');
+  return r;
+};
 
 // ---------- victoria (25): condiciones de campaña, desenlace repentino y duración de cada escenario (27.x)
 const nm = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -417,6 +506,19 @@ function staticChecks() {
     for (const [uid, hex] of [[sov, LAB.KK19], [sov, LAB.O10], [stv, LAB.O10], [hit, LAB.O10]]) { for (const i in S4.u) { S4.u[i].st = 'pool'; S4.u[i].h = -1; } place(uid, hex); S4._sup = {}; T.rebuild(S4); const mine = zoc(S4, 'S', occ(S4), true), eng = T.zoc(S4, 'S'); cov('S.ZOC'); for (let h = 0; h < N; h++) if (!!eng[h] !== mine.has(h)) { viol('S.ZOC', U(uid).name + ' en ' + hexNm(hex) + ': ZC motor/oráculo difieren en ' + hexNm(h) + ' (' + !!eng[h] + '/' + mine.has(h) + ')'); break; } } }
   // victoria inmediata: Berlín soviética y Moscú + Stalin eliminado
   for (const k of ['berlin', 'moscu']) { const S5 = T.newGame({ seed: 9, scen: 'full', bid: 0 }); S5.turn = 8; S5.phase = 'move'; S5.imp = 1; S5.side = 'A'; S5.wx = 'C'; S5.over = null; for (const i in S5.u) { S5.u[i].st = 'pool'; S5.u[i].h = -1; } const mv = DATA.units.find(u => u.side === 'A' && u.nat === 'GE' && u.kind === 'inf').id, h0 = LAB.K22; S5.u[mv].st = 'map'; S5.u[mv].h = h0; S5.u.S000.st = 'gone'; S5.u.S000.h = -1; if (k === 'berlin') { S5.ctrl[LAB.E31] = 2; } else { S5.ctrl[LAB.R9] = 1; } cov('S.VIC'); try { T.rebuild(S5); const dn = NB[h0].find(n => LAND[n] && H[n].t === 0); T.move(S5, mv, dn, 'walk'); } catch (e) { viol('S.VIC', 'excepción: ' + e.message); } const exp = k === 'berlin' ? 'S' : 'A'; if (!S5.over || S5.over.w !== exp) viol('S.VIC', k + ': tras fin de movimiento debía ganar ' + exp + ' y S.over=' + JSON.stringify(S5.over && S5.over.w)); }
+
+  // colocación de partisanos 19.1 (estático): ciudad/ferrocarril controlado por el Eje, Rusia, sin ZC del Eje, a ≥6 de las SS
+  { const S6 = T.newGame({ seed: 9, scen: 'full', bid: 0 }); const ssId = DATA.units.find(u => u.nat === 'SS' && u.side === 'A' && !u.gb).id;
+    for (const hx of [LAB.R9, LAB.O19, LAB.W19]) { for (const i in S6.u) { S6.u[i].st = 'pool'; S6.u[i].h = -1; } S6.u[ssId].st = 'map'; S6.u[ssId].h = hx; for (let h = 0; h < N; h++) S6.ctrl[h] = (h % 3 === 0) ? 2 : 1; T.rebuild(S6); S6.side = 'S';
+      const eng = new Set(T.partCands(S6)), OCC = occ(S6), zA = zoc(S6, 'A', OCC, true); cov('S.PART');
+      for (let h = 0; h < N; h++) { const want = LAND[h] && S6.ctrl[h] === 1 && (H[h].city >= 1 || RAIL[h].length) && !T.isAxisSide(h) && !(OCC.get(h) || []).length && !zA.has(h) && hdist(hx, h) > 5; if (!!want !== eng.has(h)) { viol("S.PART", 'SS en ' + hexNm(hx) + ': colocación de partisanos en ' + hexNm(h) + ' motor ' + eng.has(h) + ' oráculo ' + want); break; } } } }
+
+  // transporte marítimo 10.3.3 / 10.4 / 10.5: límite del dado según puertos, evacuación y Báltico soviético
+  { for (const sd of ['A', 'S']) for (const zone of ['b', 's']) for (const nPorts of [0, 1, 2, 3]) { const S7 = T.newGame({ seed: 9, scen: 'full', bid: 0 }); for (const i in S7.u) { S7.u[i].st = 'pool'; S7.u[i].h = -1; } const my = sd === 'A' ? 1 : 2;
+      const ports = PORTS[zone].map(l => LAB[l]); for (const p of ports) S7.ctrl[p] = my === 1 ? 2 : 1; ports.slice(0, Math.min(nPorts, ports.length)).forEach(p => S7.ctrl[p] = my);
+      const uid = DATA.units.find(u => u.side === sd && u.kind === 'inf').id; S7.u[uid].st = 'map'; S7.u[uid].h = ports[0]; S7.side = sd; T.rebuild(S7); const dst = ports[1]; cov('S.SEA');
+      const got = T.seaOdds(S7, uid, dst); const nc = ports.filter(p => S7.ctrl[p] === my).length; const want = (zone === 'b' ? 2 : 3) + nc - (zone === 'b' && sd === 'S' ? 2 : 0);
+      if (got.kind === 'xfer' && got.lim !== want) viol('S.SEA', 'lado ' + sd + ' zona ' + zone + ' con ' + nc + ' puertos: motor ≤' + got.lim + ' oráculo ≤' + want); } }
   // línea de suministro general 17.2: longitud 8 (4 con nieve) a una ciudad propia, sin ferrocarril ni ZC
   for (const sd of ['S', 'A']) for (const wx of ['C', 'N']) {
     const S2 = T.newGame({ seed: 5, scen: 'full', bid: 0 }); S2.wx = wx; for (const i in S2.u) { S2.u[i].st = 'pool'; S2.u[i].h = -1; }
@@ -432,8 +534,8 @@ function staticChecks() {
 
 // ============================================================ bucle de partidas
 function runGame(g, seed, scen, level) {
-  CUR = { g, step: 0 }; prevSurr.FN = 0; prevSurr.RM = 0; prevT.turn = null; prevT.wdrm = null;
-  const S = T.newGame({ seed, scen, o: undefined, bid: 0 }); S.__hqzoc = true;
+  CUR = { g, step: 0 }; flowReset(); prevSurr.FN = 0; prevSurr.RM = 0; prevT.turn = null; prevT.wdrm = null;
+  const S = T.newGame({ seed, scen, o: undefined, bid: 0 }); S.__hqzoc = true; MAIN = S;
   let n = 0; while (!S.over && n++ < 160) { const sd = S.side; const lv = sd === (g % 2 ? 'S' : 'A') ? level : (level === 'hard' ? 'medium' : level); AI.playTurn(S, { level: lv, W: lv === 'hard' ? WT : AI.defaultW }); }
   return S;
 }
@@ -446,8 +548,9 @@ const LIMITS = [
   'COMBATE FORZADO: los ataques que resuelve T.autoForced (16.3) dentro de endCombat no pasan por el gancho de ataque: sus efectos no se auditan.',
   'EFECTOS DE COMBATE: se verifican bajas por resultado (AE/A1/AR/C/EX/D1/DR/DE/DS), distancia de retirada ≤2, no ZC, no agua, bosque (14.2) y apilamiento; NO se verifica qué unidad concreta elige el defensor/atacante para las bajas (13.x «a elección») ni la retirada «hacia adelante».',
   'ARTILLERÍA (26.5) y opciones/variantes (cap. 26–28): ninguna auditada (se corre sin opciones). Las comprobaciones de movimiento/ferrocarril se desactivan si hay S.opts.o.',
-  'TRANSPORTE MARÍTIMO (10), invasiones, estrecho de Kerch al atacar, evacuación: sin auditar (solo ZC del estrecho 8.5.2).',
-  'REFUERZOS (20), REEMPLAZOS (21/22), RUFM, motorización (23), paracaidistas (18), partisanos (19), CG/líderes (11.3), conversión ferroviaria/TF (9.4) y control de hexágonos (17.2.1): sin oráculo propio (se usa S.ctrl/S.axr del motor como dato).',
+  'TRANSPORTE MARÍTIMO: auditados dado/límite/puertos/zonas/invasiones (10.1–10.7); NO la corrección de las rutas puerto→puerto concretas ni la regla 13.8 (combate tras invasión) ni el estrecho de Kerch al atacar.',
+  'REFUERZOS/REEMPLAZOS: auditados turno/impulso de llegada (20), turnos y límites de reemplazo (21.2, 21.3, 22.2, 22.5–22.7, cota de PR); NO las ciudades/márgenes de entrada (20.2–20.5), reemplazos concretos permitidos (21.4–21.6), refuerzos especiales (20.6–20.8), RUFM, motorización (23), CG/líderes (11.3), conversión ferroviaria/TF (9.4) ni el control de hexágonos (17.2.1: se usa S.ctrl/S.axr como dato).',
+  'PARACAIDISTAS Y PARTISANOS: auditados lanzamiento (18.1, 18.3) y colocación/retirada de partisanos (19.1, 19.3); NO 19.2 (ZC de partisanos en ferrocarril/retirada) ni 19.4.',
   'VICTORIA: Berlín/Moscú+Stalin/desenlace repentino/duración de escenarios auditados; NO la puntuación por PV con línea inicial (27.x «Fall Blau», «Zitadelle»), ni 25.1.1(3)/25.1.2(2) (factores salidos por un margen, 20.10).',
   'INTERPRETACIÓN: en 25.2 «cualquier jugador» se lee simétricamente (el soviético también gana por desenlace repentino si controla todos los objetivos del año).',
   'ALEATORIEDAD: el dado y la tabla meteorológica se verifican por consistencia (posible con alguna tirada), no por distribución.',

@@ -17,6 +17,12 @@ MUTS={
  'M13_SNOWSUP':("const R = S.wx === 'N' ? 4 : 8, ez = getZoc(S, other(sd));\n    const seen = new Map([[q.h, 0]])","const R = S.wx === 'N' ? 5 : 8, ez = getZoc(S, other(sd));\n    const seen = new Map([[q.h, 0]])"),
  'M14_BERLIN':("if (S.ctrl[LAB.E31] === 2) S.over = { w: 'S', why: 'Los soviéticos controlan Berlín' }; // 25.1.2","/*mut*/"),
  'M15_WOODS':("(u.kind === 'inf' || u.kind === 'mtn' || u.kind === 'para' || u.kind === 'lw');\n    if (t === 2)","(u.kind === 'inf' || u.kind === 'mtn' || u.kind === 'para');\n    if (t === 2)"),
+
+ 'M16_SEABALT':("if (sea === 'b' && sd === 'S') lim -= 2;","/*mut*/"),
+ 'M17_PARTSS':("!ez[i] && !ss.some(x => T.dist(x, i) <= 5));","!ez[i] && !ss.some(x => T.dist(x, i) <= 3));"),
+ 'M18_PARADROP':("T.dist(org, k) <= 8 && !ez[k]","T.dist(org, k) <= 9 && !ez[k]"),
+ 'M19_INVEARLY':("!(sd === 'A' && S.turn < 2)","true"),
+ 'M20_PARAWOODS':("LAND[k] && TER[k] !== 1 && TER[k] !== 2 && T.dist(org, k) <= 8","LAND[k] && TER[k] !== 2 && T.dist(org, k) <= 8"),
 }
 sel=sys.argv[1:] or list(MUTS)
 for k in sel:

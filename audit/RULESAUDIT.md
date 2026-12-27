@@ -20,19 +20,23 @@ Corre partidas IA vs IA con el motor real y, en cada acción, **recalcula lo esp
 | S.SUP / SUP.* | Suministro general 17.2 (8 / 4 con nieve), fuentes urbanas y ferroviarias (17.2.2), línea sin ZC ni ciudad enemiga (17.2.3), eliminación en la fase final |
 | S.COMBSUP | Suministro en combate 17.3 (turnos 4–6 y 10–12, niveles 2 y 3) |
 | SURR.* | Rendición de Finlandia/Rumanía (24.3, 24.5) |
+| SEA.* | Transporte marítimo: límite de dado, +1 evacuación, −1 por puerto, +2 soviético en el Báltico, 1 operación por zona y turno, 2 invasiones, Báltico sin invasiones, Eje no invade antes de JUL-AGO 1941, puertos controlados (10.1–10.7) |
+| REINF.* / REPL.* | Turno e impulso de llegada de refuerzos (20), reemplazos del Eje solo MAY-JUN 42/43/44 y regreso de Panzerkorps en ENE-FEB 45 (21.2, 20.9.2), rendidos y UT no vuelven (21.3, 22.2), tope de PR, blindados y Guardia por turno (22.5–22.7) |
+| PARA.* / PART.* / S.PART | Lanzamiento de paracaidistas (18.1, 18.3), colocación y retirada de partisanos (19.1, 19.3) |
 | VIC.* / S.VIC | Berlín, Moscú + Stalin, desenlace repentino 25.2 (1942–45), duración de cada escenario |
 
 ## Hallazgos de esta auditoría (corregidos en `engine.js`)
 
 1. **Segundo impulso soviético (TCM)**: los blindados soviéticos (no Guardia) y la infantería de la Guardia se quedaban con 0 hexágonos; la tabla da 2 (claro/barro ligero), 1 (nieve). Corregido en `tier2()`.
+3. **Lanzamiento de paracaidistas (18.3)**: el motor excluía además las ciudades controladas por el Eje; el reglamento solo prohíbe ZC enemiga, bosque y montaña. Corregido.
 2. **ZC de CG y líderes (7.1)**: el motor los excluía; el reglamento dice «cada unidad crea una ZC» y la nota de diseño de la 5.ª ed. confirma «los líderes vuelven a crear ZC». Corregido (`noZoc` solo para obreros).
 
 Falsos positivos del oráculo resueltos (ajustados en el propio oráculo): ZC no cruza el estrecho (8.5.2), tope de Stuka por CG, VA ⇒ no entrar en ZC (16.2), Finlandia rendida es permanente (24.1), rendición por Leningrado (24.5), comprobación de suministro sobre el estado exacto de la fase final, nombre del yacimiento de Maikop (`oil`), lectura simétrica de 25.2.
 
-## Pruebas de mutación (15/15 detectadas)
+## Pruebas de mutación (20/20 detectadas)
 
-CRT, rango de suministro (8→9 y nieve 4→5), apilamiento 3→4, CG sin ZC, `tier2`, Stuka +3→+2, barro ligero, Sturmovik desde turno 12, capacidad ferroviaria 6→7, suministro en combate nivel 3, ZC a través del estrecho, rendición de Finlandia un turno tarde, Berlín sin victoria inmediata, bosque sin parada para la Luftwaffe. Script: `audit/run_mut.py` (copia el repo a /tmp y aplica cada mutación).
+CRT, rango de suministro (8→9 y nieve 4→5), apilamiento 3→4, CG sin ZC, `tier2`, Stuka +3→+2, barro ligero, Sturmovik desde turno 12, capacidad ferroviaria 6→7, suministro en combate nivel 3, ZC a través del estrecho, rendición de Finlandia un turno tarde, Berlín sin victoria inmediata, bosque sin parada para la Luftwaffe, +2 soviético en el Báltico, distancia de las SS a los partisanos, alcance de lanzamiento, invasión temprana del Eje, lanzamiento en bosque. Script: `audit/run_mut.py` (copia el repo a /tmp y aplica cada mutación).
 
 ## LÍMITES (lo que NO verifica; también impresos en cada informe del oráculo)
 
-Ver el array `LIMITS` de `audit/oracle2.js` (L1–L11): datos del mapa (terreno, ríos, lados prohibidos), regiones (Rusia/Bulgaria/Finlandia) tomadas de `data.json`, combate forzado `autoForced`, elección de bajas y retirada «hacia adelante», opciones y variantes (cap. 26–28), transporte marítimo e invasiones, refuerzos/reemplazos/RUFM/motorización/paracaidistas/partisanos/CG, conversión ferroviaria y control de hexágonos, puntuación por PV con línea inicial y victoria por factores salidos por un margen, distribución del dado, calidad de la IA.
+Ver el array `LIMITS` de `audit/oracle2.js` (L1–L12): datos del mapa (terreno, ríos, lados prohibidos), regiones (Rusia/Bulgaria/Finlandia) tomadas de `data.json`, combate forzado `autoForced`, elección de bajas y retirada «hacia adelante», opciones y variantes (cap. 26–28), transporte marítimo e invasiones, refuerzos/reemplazos/RUFM/motorización/paracaidistas/partisanos/CG, conversión ferroviaria y control de hexágonos, puntuación por PV con línea inicial y victoria por factores salidos por un margen, distribución del dado, calidad de la IA.
